@@ -20,12 +20,20 @@ set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O2 -gline-tables-only -DNDEBUG")
 set(CMAKE_CXX_FLAGS_DEBUG "-O0 -g")
 
 find_package(SDL3 REQUIRED CONFIG)
-find_package(OpenGL REQUIRED)
+if(NOT ANDROID) # no Android o renderizador carrega o que usa pelo SDL
+    find_package(OpenGL REQUIRED)
+endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # The movies' MPEG-2 pictures (src/platform/native/movie/): FFmpeg's libavcodec and libavutil. Our own LGPL 2.1, decode-only
 # build (native/tools/build_ffmpeg.sh, in build/native/ffmpeg/<os>-<arch>) when it's there, else the system's pkg-config one
 # (Homebrew's is GPL 3: an app carrying it can't be shared under the LGPL). See native/third_party/ffmpeg/README.md
-if(WIN32)
+if(ANDROID)
+    # O FFmpeg de android/deps.sh
+    add_library(TwinFFmpeg INTERFACE)
+    target_include_directories(TwinFFmpeg INTERFACE "${TWIN_FFMPEG_DIR}/include")
+    target_link_libraries(TwinFFmpeg INTERFACE "${TWIN_FFMPEG_DIR}/lib/libavcodec.so" "${TWIN_FFMPEG_DIR}/lib/libavutil.so")
+    add_library(PkgConfig::FFMPEG ALIAS TwinFFmpeg)
+elseif(WIN32)
     # Windows: a prebuilt LGPL shared FFmpeg (BtbN's FFmpeg-Builds "win64-lgpl-shared": include/, lib/*.dll.a, bin/*.dll), no
     # pkg-config. native/WINDOWS.md
     # Our own decode-only LGPL 2.1 build (native/tools/build_ffmpeg.sh in Git Bash) when it's there, as on the other systems
@@ -99,6 +107,13 @@ if(TARGET SDL3::Headers)
         list(APPEND TWIN_HOST_INCLUDES ${TWIN_SDL_INCLUDES})
     endif()
 endif()
+if(ANDROID)
+    list(APPEND TWIN_HOST_INCLUDES "${TWIN_FFMPEG_DIR}/include" "${ROOT}/android/shim")
+    get_target_property(TWIN_SDL_SO SDL3::SDL3-shared IMPORTED_LOCATION_RELEASE)
+    list(APPEND TWIN_HOST_LIBS "${TWIN_SDL_SO}" "${TWIN_FFMPEG_DIR}/lib/libavcodec.so" "${TWIN_FFMPEG_DIR}/lib/libavutil.so")
+    set(TWIN_TOOL_CLANG ${TWIN_ANDROID_CLANG})
+    set(TWIN_ANDROID_ENV "TWIN_ANDROID_LIBS=${CMAKE_SYSROOT}/usr/lib/aarch64-linux-android@${ANDROID_PLATFORM_LEVEL}")
+endif()
 if(WIN32)
     list(APPEND TWIN_HOST_INCLUDES "${TWIN_FFMPEG_DIR}/include")
     foreach(property IMPORTED_IMPLIB IMPORTED_IMPLIB_RELEASE IMPORTED_IMPLIB_RELWITHDEBINFO IMPORTED_IMPLIB_NOCONFIG)
@@ -115,7 +130,10 @@ endif()
 # Separated by | (a CMake list's ; would split the command's argument, and Windows' paths have colons)
 string(REPLACE ";" "|" TWIN_HOST_INCLUDES_ENV "${TWIN_HOST_INCLUDES}")
 string(REPLACE ";" "|" TWIN_HOST_LIBS_ENV "${TWIN_HOST_LIBS}")
-set(TWIN_TOOL_ENV ${CMAKE_COMMAND} -E env "TWIN_CLANG=${CMAKE_CXX_COMPILER}" "TWIN_HOST_INCLUDES=${TWIN_HOST_INCLUDES_ENV}"
+if(NOT TWIN_TOOL_CLANG)
+    set(TWIN_TOOL_CLANG ${CMAKE_CXX_COMPILER})
+endif()
+set(TWIN_TOOL_ENV ${CMAKE_COMMAND} -E env ${TWIN_ANDROID_ENV} "TWIN_CLANG=${TWIN_TOOL_CLANG}" "TWIN_HOST_INCLUDES=${TWIN_HOST_INCLUDES_ENV}"
     "TWIN_HOST_LIBS=${TWIN_HOST_LIBS_ENV}")
 
 # The game's C++, and the decomp's own C++ of the retail C library and maths (portable, kept for their exact results)
@@ -236,7 +254,15 @@ if(WIN32)
         COMMENT "Listing the functions the System V convention calls"
         VERBATIM)
 endif()
-add_executable(twinsanity $<TARGET_OBJECTS:game> ${STUBS_CPP} ${TWIN_SYSV_CPP})
+if(ANDROID)
+    # O SDLActivity carrega libmain.so e chama SDL_main
+    add_library(twinsanity SHARED $<TARGET_OBJECTS:game> ${STUBS_CPP} ${ROOT}/android/jni/touch.cpp)
+    set_target_properties(twinsanity PROPERTIES OUTPUT_NAME main)
+    target_link_options(twinsanity PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384)
+    target_link_libraries(twinsanity PRIVATE log android)
+else()
+    add_executable(twinsanity $<TARGET_OBJECTS:game> ${STUBS_CPP} ${TWIN_SYSV_CPP})
+endif()
 
 foreach(target game twinsanity)
 target_include_directories(${target} PRIVATE ${ROOT}/native/include ${ROOT}/include ${ROOT}/src/platform/native)
@@ -254,7 +280,13 @@ target_compile_options(${target} PRIVATE
     -std=gnu++2c -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-strict-aliasing -fno-delete-null-pointer-checks -fwrapv
     -ffp-contract=off -fno-strict-float-cast-overflow -Wall -Wno-invalid-offsetof -Wno-unused-variable -Wno-unused-function -Wno-unused-but-set-variable
     -Wno-unknown-pragmas -Wno-missing-braces -Wno-mismatched-tags)
-target_link_libraries(${target} PRIVATE SDL3::SDL3 OpenGL::GL PkgConfig::FFMPEG)
+target_link_libraries(${target} PRIVATE SDL3::SDL3 PkgConfig::FFMPEG)
+if(ANDROID)
+    target_include_directories(${target} BEFORE PRIVATE ${ROOT}/android/shim)
+    set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+else()
+    target_link_libraries(${target} PRIVATE OpenGL::GL)
+endif()
 if(WIN32)
     # MinGW lays bitfields out the Microsoft way by default; the game's (and its files') are GCC's, as on every other host
     # (native/tools/host.py gives the layout tools the same flag)

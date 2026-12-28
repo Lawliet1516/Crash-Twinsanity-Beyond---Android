@@ -21,26 +21,27 @@
 
 | Etapa | Estado |
 | --- | --- |
-| Código do jogo e da plataforma compilando para Android arm64 | ✅ conferido com o NDK r29 (falta só conferir o vídeo com o FFmpeg) |
-| SDL3, glslang e FFmpeg para Android | 🔧 em andamento ([android/deps.sh](android/deps.sh)) |
-| Dados do jogo gerados a partir do disco e ligação do programa | ⬜ |
-| App Android (tela, áudio, ciclo de vida) | ⬜ |
-| Escolha da imagem do disco no celular | ⬜ |
-| Controles na tela e controle físico | ⬜ |
-| Imagem pelo Vulkan no celular | ⬜ |
-| APK para testar | ⬜ |
+| Código do jogo e bibliotecas (SDL3, glslang, FFmpeg) para Android arm64 | ✅ |
+| Dados do jogo gerados a partir do disco e ligação do programa | ✅ |
+| APK com escolha do disco, controles na tela e Vulkan | ✅ compila e instala |
+| Teste no celular (imagem, som, controles, desempenho) | 🔧 próximo passo |
 
 Aparelho alvo dos testes: Snapdragon 7s Gen 2 (Adreno 710), Android 16.
 A versão mínima planejada é o Android 9 (API 28).
 
-## Compilar o que já existe
+## Compilar
 
-Precisa do Linux, do Android SDK com o NDK `29.0.14206865` e o CMake `3.31.6`.
+Precisa do Linux, do Android SDK (NDK `29.0.14206865`, CMake `3.31.6`), de um JDK 17 ou mais novo, do Python 3 e do [toolchain do ps2dev](https://github.com/ps2dev/ps2dev/releases/tag/latest) extraído em `build/native/deps/ps2/` (ou apontado por `PS2DEV`).
 
 ```sh
-sh android/deps.sh   # SDL3, glslang e FFmpeg para Android arm64
-android/check.sh     # confere o código do jogo para Android (não precisa do disco)
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python native/tools/iso_extract.py "seu-disco.iso" SLES_525.68
+.venv/bin/python tools/split.py
+sh android/deps.sh     # SDL3, glslang e FFmpeg para Android
+android/build.sh       # o jogo e o APK
 ```
+
+O APK sai em `android/app/build/outputs/apk/debug/`. Ele contém código gerado a partir do seu disco: **é para uso próprio, não distribua**.
 
 ## De onde vem
 

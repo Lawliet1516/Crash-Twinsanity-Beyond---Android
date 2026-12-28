@@ -55,6 +55,10 @@ int AskedByVariable()
 
 bool Decide()
 {
+#if defined(__ANDROID__)
+    // O renderizador OpenGL pede OpenGL 3.3 de computador, que o Android não tem: só o Vulkan
+    return Hw::VulkanBuilt();
+#endif
     if (const int asked = AskedByVariable(); asked >= 0)
     {
         return asked == 1 && Hw::VulkanBuilt();

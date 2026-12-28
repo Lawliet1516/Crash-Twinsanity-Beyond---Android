@@ -175,8 +175,26 @@ void SetUpLog()
 }
 #endif
 
+#if defined(__ANDROID__)
+// O SDLActivity carrega libmain.so e chama SDL_main
+#include <SDL3/SDL_main.h>
+#endif
+
 int main(int argc, char** argv)
 {
+#if defined(__ANDROID__)
+    // Sem terminal: o log vai para log.txt na pasta dos ajustes, o da vez anterior guardado
+    {
+        std::error_code ignored;
+        std::filesystem::create_directories(Native::SettingsFolder(), ignored);
+        std::string log = Native::SettingsFolder() + "/log.txt";
+        std::filesystem::rename(log, Native::SettingsFolder() + "/log.previous.txt", ignored);
+        std::freopen(log.c_str(), "w", stderr);
+        std::freopen(log.c_str(), "a", stdout);
+        std::setvbuf(stdout, nullptr, _IONBF, 0);
+        std::setvbuf(stderr, nullptr, _IONBF, 0);
+    }
+#endif
     // What the log leaves out of its paths (the profile folder), before its first line
     Native::StartLogPrivacy();
     // Where the settings are (portable mode or not: portable.cpp) before anything reads or writes them, the log first

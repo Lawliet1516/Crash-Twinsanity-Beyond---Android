@@ -108,7 +108,17 @@ def linux_library(name):
 # What the system's libraries define (the C library, libc++, SDL): never stood in for, the linker finds them there
 def system_symbols():
     found = set()
-    if sys.platform == "darwin":
+    if os.environ.get("TWIN_ANDROID_LIBS"):
+        # Android (cruzado): os símbolos das bibliotecas do NDK (API mínima) e das que o build liga
+        folder, api = os.environ["TWIN_ANDROID_LIBS"].rsplit("@", 1)
+        libraries = [f"{folder}/{api}/{n}" for n in ("libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so")]
+        libraries += [f"{folder}/libc++_static.a", f"{folder}/libc++abi.a"] + host.host_libs()
+        for library in libraries:
+            flags = ["-D"] if library.endswith(".so") else []
+            out = subprocess.run([str(Path(host.CLANG).parent / "llvm-nm"), *flags, "--defined-only", library],
+                                 capture_output=True, text=True, check=True).stdout
+            found.update(l.split()[-1].split("@")[0] for l in out.splitlines() if l.strip() and not l.endswith(":"))
+    elif sys.platform == "darwin":
         sdk = subprocess.run(["xcrun", "--show-sdk-path"], capture_output=True, text=True).stdout.strip()
         for tbd in list(Path(sdk, "usr", "lib").rglob("*.tbd")):
             found.update(re.findall(r"\b_[A-Za-z_][\w$]*", tbd.read_text(errors="ignore")))
