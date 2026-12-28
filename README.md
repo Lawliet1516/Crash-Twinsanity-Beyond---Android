@@ -91,15 +91,40 @@ Dentro do jogo, toque em **≡** no alto da tela, ou no **voltar** do Android, p
 Os perfis de GPU ainda são estimativas: só um aparelho foi medido, e **nenhum com Mali**.
 Testou em outro celular? Conte numa [issue](../../issues), com o log que o Launcher gera.
 
+## 🧪 Em teste
+
+Atualizado em 28/12/2026. Já está programado e em teste no aparelho; o código entra aqui depois de conferido.
+
+<img src="docs/android/menu-previa.jpg" alt="Prévia do menu novo: opções e saves em placas de madeira, com o logo no alto" width="880">
+
+<sub>Prévia do menu novo, feita no computador com telas de teste.</sub>
+
+**Visual e som**
+- [x] **BEYOND** junto do logo 3D na tela de título
+- [ ] Menus novos em placas de madeira animadas, no lugar das rodelas azuis
+- [ ] Voz na entrada do logo
+- [ ] Contador de FPS maior e fora do canto
+
+**Desempenho** (ganho ainda não medido)
+- [ ] Chamadas do Vulkan em uma linha de execução própria
+- [ ] Texturas criadas uma vez só, sem níveis que o jogo não usa
+- [ ] Memória de vídeo liberada: as texturas de fases antigas ficavam guardadas para sempre
+- [ ] Linhas pesadas mantidas nos núcleos rápidos
+
+**Defeitos do jogo original**, na opção "Correções"
+- [ ] Mecha-Bandicoot: o tiro carregado ficava parado no ar para sempre quando você saía do lugar
+- [ ] Perseguição da morsa: girar atravessava a parede que devia pegar você
+- [ ] N. Tropy e N. Brio: o gelo não caía se você pousasse girando
+- [ ] N. Tropy em pose de T ao entrar e ao se levantar
+- [ ] A mão da Nina presa nas gárgulas
+- [ ] Colisão: personagem esmagado com um toque leve, e objetos presos uns nos outros
+
 ## 🚀 Próximos passos
 
 - [x] Jogo rodando nativo, com som, vídeos e Vulkan
 - [x] Launcher, controles na tela e Bluetooth
 - [x] Barra lateral de ajustes dentro do jogo
-- [ ] Desenho dividido em mais núcleos, para chegar a 60 FPS estáveis
-- [ ] Menos engasgos ao entrar nas fases
 - [ ] Medição em aparelhos com Mali
-- [ ] **BEYOND** junto do logo 3D na tela de título (já roda no celular, o código entra no próximo envio)
 - [ ] Primeiro APK para baixar
 - [ ] Teste de fases novas
 
