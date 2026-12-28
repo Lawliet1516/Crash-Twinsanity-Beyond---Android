@@ -1,6 +1,8 @@
 package org.twinsanity.beyond;
 
 import android.app.AlertDialog;
+import android.app.Dialog;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.os.Process;
@@ -10,11 +12,12 @@ import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.view.View;
+import android.view.Gravity;
+import android.view.Window;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.RelativeLayout;
 
 import org.libsdl.app.SDLActivity;
 
@@ -27,11 +30,10 @@ import java.io.OutputStream;
 /** O jogo: a SDLActivity com o disco escolhido, as pastas do app e o controle na tela. */
 public class GameActivity extends SDLActivity {
     private TouchPad pad;
-    private boolean cutout, open;
+    private boolean cutout;
     private Ui ui;
     private Ui.CartoonButton gear;
-    private LinearLayout drawer;
-    private SettingsPanel panel;
+    private Dialog drawer;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -63,8 +65,15 @@ public class GameActivity extends SDLActivity {
             getWindow().setSustainedPerformanceMode(true);
         }
         ui = new Ui(this);
-        makePad();
-        makeDrawer();
+        pad = new TouchPad(this, false);
+        addContentView(pad, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        gear = ui.button("≡", 18, this::openDrawer);
+        gear.setAlpha(0.6f);
+        gear.setFocusable(false);
+        FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        top.topMargin = ui.dp(4);
+        addContentView(gear, top);
         fullScreen();
     }
 
@@ -84,90 +93,58 @@ public class GameActivity extends SDLActivity {
         }
     }
 
-    private void makePad() {
-        if (pad != null) {
-            ((ViewGroup) pad.getParent()).removeView(pad);
-            pad = null;
-        }
-        if (new GameSettings(this).get("app.touch", 1) != 0) {
-            pad = new TouchPad(this, false);
-            mLayout.addView(pad, new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-        }
-        if (gear != null) {
-            gear.bringToFront();
-            drawer.bringToFront();
-        }
-    }
+    // --- a barra lateral: o painel do Launcher numa janela própria à direita, que o Android desenha sempre por cima do jogo. Com
+    // ela na frente a do jogo perde o foco, e ele se pausa sozinho (e o som), como quando o app vai para trás
 
-    // --- a barra lateral: o mesmo painel do Launcher, com o jogo à vista ao lado
-
-    private void makeDrawer() {
-        gear = ui.button("≡", 16, this::openDrawer);
-        gear.setAlpha(0.55f);
-        gear.setFocusable(false);
-        RelativeLayout.LayoutParams top = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        top.addRule(RelativeLayout.CENTER_HORIZONTAL);
-        top.topMargin = ui.dp(4);
-        mLayout.addView(gear, top);
-
-        drawer = new LinearLayout(this);
-        drawer.setOrientation(LinearLayout.VERTICAL);
-        drawer.setPadding(ui.dp(10), ui.dp(8), ui.dp(14), ui.dp(8));
-        drawer.setBackgroundColor(0xB3140626);
-        drawer.setClickable(true);
+    private void openDrawer() {
+        if (drawer != null) {
+            return;
+        }
+        pad.hide();
+        gear.setAlpha(0);
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setPadding(ui.dp(10), ui.dp(8), ui.dp(14), ui.dp(8));
         LinearLayout bar = new LinearLayout(this);
         bar.addView(ui.button("VOLTAR AO JOGO", 17, this::closeDrawer));
         Ui.CartoonButton quit = ui.button("SAIR", 17, this::askToQuit);
         quit.colours(0xFFFF7A7A, 0xFFB3202E, 0xFFFFFFFF);
         bar.addView(quit);
-        drawer.addView(bar);
+        side.addView(bar);
         String gpu = getIntent().getStringExtra("gpu");
-        panel = new SettingsPanel(this, ui, gpu == null ? Gpu.name() : gpu, 112);
-        drawer.addView(panel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        int width = Math.max(ui.dp(400), getResources().getDisplayMetrics().widthPixels / 2);
-        RelativeLayout.LayoutParams side = new RelativeLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT);
-        side.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-        drawer.setVisibility(View.GONE);
-        mLayout.addView(drawer, side);
-    }
-
-    private void openDrawer() {
-        if (open) {
-            return;
-        }
-        open = true;
-        if (pad != null) {
-            pad.hide();
-            pad.setVisibility(View.GONE);
-        }
-        gear.setVisibility(View.GONE);
-        nativePanel(true);
+        SettingsPanel panel = new SettingsPanel(this, ui, gpu == null ? Gpu.name() : gpu, false);
         panel.use(new GameSettings(this, GameActivity::nativeSetting));
-        drawer.setVisibility(View.VISIBLE);
-        drawer.setTranslationX(drawer.getLayoutParams().width);
-        drawer.animate().translationX(0).setDuration(180);
-        drawer.requestFocus();
+        side.addView(panel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        drawer = new Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar);
+        drawer.setContentView(side);
+        drawer.setCanceledOnTouchOutside(true);
+        drawer.setOnDismissListener(dialog -> {
+            drawer = null;
+            gear.setAlpha(0.6f);
+            pad.reload();
+            fullScreen();
+        });
+        Window window = drawer.getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(0xB3140626));
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.setGravity(Gravity.END);
+        window.setLayout(Math.max(ui.dp(400), mLayout.getWidth() / 2), ViewGroup.LayoutParams.MATCH_PARENT);
+        window.setWindowAnimations(android.R.style.Animation_Translucent);
+        Ui.immersive(window);
+        drawer.show();
     }
 
     private void closeDrawer() {
-        open = false;
-        drawer.animate().translationX(drawer.getLayoutParams().width).setDuration(140)
-                .withEndAction(() -> drawer.setVisibility(View.GONE));
-        gear.setVisibility(View.VISIBLE);
-        // A posição, a opacidade e o tipo dos controles podem ter mudado
-        makePad();
-        mSurface.requestFocus();
-        nativePanel(false);
+        if (drawer != null) {
+            drawer.dismiss();
+        }
     }
 
     private static native void nativeSetting(String name, int value);
 
-    private static native void nativePanel(boolean open);
-
     private void askToQuit() {
-        new AlertDialog.Builder(this).setTitle("Sair do jogo?").setMessage("O que não foi salvo se perde.")
+        new AlertDialog.Builder(drawer != null ? drawer.getContext() : this).setTitle("Sair do jogo?").setMessage("O que não foi salvo se perde.")
                 .setPositiveButton("Sair", (dialog, which) -> {
                     finish();
                     Process.killProcess(Process.myPid());
@@ -190,27 +167,12 @@ public class GameActivity extends SDLActivity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         boolean gamepad = (event.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
                 || KeyEvent.isGamepadButton(event.getKeyCode());
-        if (gamepad && open) {
-            // Na barra o controle anda pelos botões: A escolhe, B fecha
-            if (event.getKeyCode() == KeyEvent.KEYCODE_BUTTON_B) {
-                if (event.getAction() == KeyEvent.ACTION_UP) {
-                    closeDrawer();
-                }
-                return true;
-            }
-            return drawer.dispatchKeyEvent(event.getKeyCode() == KeyEvent.KEYCODE_BUTTON_A
-                    ? new KeyEvent(event.getAction(), KeyEvent.KEYCODE_DPAD_CENTER) : event);
-        }
         if (gamepad && pad != null) {
             pad.hide();
         }
         if (!gamepad && event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP) {
-                if (open) {
-                    closeDrawer();
-                } else {
-                    openDrawer();
-                }
+                openDrawer();
             }
             return true;
         }

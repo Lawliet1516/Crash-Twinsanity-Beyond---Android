@@ -26,18 +26,18 @@ final class SettingsPanel extends LinearLayout {
     private final Activity activity;
     private final Ui ui;
     private final String gpu;
-    private final int valueWidth;
+    private final boolean tall;
     private final LinearLayout rows;
     private final List<Ui.CartoonButton> tabs = new ArrayList<>();
     private GameSettings settings;
     int tab;
 
-    SettingsPanel(Activity activity, Ui ui, String gpu, int valueWidth) {
+    SettingsPanel(Activity activity, Ui ui, String gpu, boolean tall) {
         super(activity);
         this.activity = activity;
         this.ui = ui;
         this.gpu = gpu;
-        this.valueWidth = valueWidth;
+        this.tall = tall;
         setOrientation(VERTICAL);
         HorizontalScrollView strip = new HorizontalScrollView(activity);
         strip.setHorizontalScrollBarEnabled(false);
@@ -239,7 +239,7 @@ final class SettingsPanel extends LinearLayout {
             };
         }
         row.addView(ui.button("‹", 18, step[0]));
-        row.addView(shown, new LinearLayout.LayoutParams(ui.dp(valueWidth), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(shown, new LinearLayout.LayoutParams(ui.dp(tall ? 104 : 112), ViewGroup.LayoutParams.WRAP_CONTENT));
         row.addView(ui.button("›", 18, step[1]));
     }
 

@@ -27,9 +27,10 @@ public class TouchPad extends View {
             0xFFFFC93C, 0xFFFFC93C, 0xFFFFC93C, 0xFFFF9A1F, 0xFFFFE7B0, 0xFFFFE7B0};
     private static final String[] LABELS = {"", "", "", "", "", "", "L1", "R1", "L2", "R2", "", "SELECT", "START"};
 
-    final PadLayout layout;
-    private final boolean editing, floating, dragCamera, haptic;
-    private final int opacity;
+    PadLayout layout;
+    private final boolean editing;
+    private boolean floating, dragCamera, haptic, off;
+    private int opacity;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final RectF box = new RectF();
@@ -44,13 +45,22 @@ public class TouchPad extends View {
     public TouchPad(Context context, boolean editing) {
         super(context);
         this.editing = editing;
-        layout = new PadLayout(context);
-        GameSettings prefs = new GameSettings(context);
+        reload();
+        font = Typeface.createFromAsset(context.getAssets(), "fonts/LuckiestGuy-Regular.ttf");
+    }
+
+    /** Os ajustes lidos de novo (a barra lateral pode tê-los mudado). */
+    void reload() {
+        layout = new PadLayout(getContext());
+        GameSettings prefs = new GameSettings(getContext());
         floating = prefs.get("app.floating", 1) != 0;
         dragCamera = prefs.get("app.camera", 0) == 0;
         haptic = prefs.get("app.haptic", 1) != 0;
         opacity = 25 + 15 * prefs.get("app.opacity", 3);
-        font = Typeface.createFromAsset(context.getAssets(), "fonts/LuckiestGuy-Regular.ttf");
+        off = !editing && prefs.get("app.touch", 1) == 0;
+        hidden = off;
+        stickPointer = cameraPointer = -1;
+        invalidate();
     }
 
     /** Escondido por um controle físico em uso; um toque o traz de volta. */
@@ -280,6 +290,9 @@ public class TouchPad extends View {
     public boolean onTouchEvent(MotionEvent event) {
         if (editing) {
             return edit(event);
+        }
+        if (off) {
+            return false;
         }
         int action = event.getActionMasked(), index = event.getActionIndex(), id = event.getPointerId(index);
         hidden = false;

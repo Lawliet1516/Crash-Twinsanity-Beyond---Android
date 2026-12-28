@@ -11,17 +11,22 @@ import android.os.Environment;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
 /** O Launcher: o disco, os ajustes por abas, os logs, e o botão de jogar. */
 public class LauncherActivity extends Activity {
+    private static final int PICK = 7;
+
     private Ui ui;
     private GameSettings settings;
     private String gpu;
@@ -76,29 +81,28 @@ public class LauncherActivity extends Activity {
     private void build() {
         FrameLayout root = new FrameLayout(this);
         root.addView(new Scenery(this));
-        LinearLayout columns = new LinearLayout(this);
-        columns.setPadding(ui.dp(28), ui.dp(12), ui.dp(28), ui.dp(12));
-        root.addView(columns);
-
-        LinearLayout left = new LinearLayout(this);
-        left.setOrientation(LinearLayout.VERTICAL);
-        left.setGravity(Gravity.CENTER);
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER_HORIZONTAL);
+        column.setPadding(ui.dp(14), ui.dp(34), ui.dp(14), ui.dp(16));
+        root.addView(column);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
         logo.setAdjustViewBounds(true);
-        left.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        column.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.27f));
         play = ui.button("JOGAR", 34, this::play);
         play.colours(0xFFFFE04A, 0xFFFF7A1A, 0xFFFFFFFF);
-        left.addView(play);
+        column.addView(play);
         disc = ui.text("", 13, false);
         disc.setGravity(Gravity.CENTER);
-        left.addView(disc);
-        left.addView(ui.button("TROCAR DISCO", 13, this::chooseDisc));
-        columns.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.36f));
-
-        panel = new SettingsPanel(this, ui, gpu, 140);
-        panel.setPadding(ui.dp(18), 0, 0, 0);
-        columns.addView(panel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.64f));
+        column.addView(disc);
+        LinearLayout discs = new LinearLayout(this);
+        discs.setGravity(Gravity.CENTER);
+        discs.addView(ui.button("IMPORTAR ISO", 14, this::importDisc));
+        discs.addView(ui.button("TROCAR DISCO", 14, this::chooseDisc));
+        column.addView(discs);
+        panel = new SettingsPanel(this, ui, gpu, true);
+        column.addView(panel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.73f));
         setContentView(root);
     }
 
@@ -170,6 +174,70 @@ public class LauncherActivity extends Activity {
                     settings.setIso(found.get(which).getAbsolutePath());
                     findDisc();
                 }).setNegativeButton("Voltar", null).show();
+    }
+
+    private void importDisc() {
+        if (!allowed()) {
+            ask();
+            return;
+        }
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        Uri uri = data.getData();
+        String name = DiscImport.name(this, uri);
+        boolean zip = name.toLowerCase().endsWith(".zip");
+        if (!zip && !DiscImport.image(name)) {
+            say("Escolha um arquivo .iso, .bin, .img ou .zip.");
+            return;
+        }
+        String path = zip ? null : DiscImport.path(this, uri);
+        if (path != null) {
+            use(path);
+            return;
+        }
+        AlertDialog wait = new AlertDialog.Builder(this).setTitle(zip ? "Extraindo a ISO do .zip" : "Copiando a ISO")
+                .setMessage("Começando...").setCancelable(false).show();
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        new Thread(() -> {
+            String copied = null, problem = null;
+            try {
+                copied = DiscImport.copy(this, uri, (done, total) -> runOnUiThread(() -> wait.setMessage((done >> 20) + " MB"
+                        + (total > 0 ? " de " + (total >> 20) + " MB (" + done * 100 / total + "%)" : ""))));
+            } catch (IOException e) {
+                problem = e.getMessage();
+            }
+            String at = copied, said = problem;
+            runOnUiThread(() -> {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (isDestroyed()) {
+                    return;
+                }
+                wait.dismiss();
+                if (at != null) {
+                    use(at);
+                } else {
+                    say("Não deu para importar: " + said);
+                }
+            });
+        }).start();
+    }
+
+    private void use(String path) {
+        settings = new GameSettings(this);
+        settings.setIso(path);
+        findDisc();
+        say("Disco pronto: " + new File(path).getName());
+    }
+
+    private void say(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
     private void ask() {

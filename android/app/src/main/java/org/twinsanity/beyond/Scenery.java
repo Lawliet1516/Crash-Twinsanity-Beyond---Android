@@ -13,6 +13,7 @@ import android.view.View;
 final class Scenery extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
+    private float px, py, pr;
     private Shader sky, sea, portal, glow;
     private final long start = System.nanoTime();
 
@@ -26,9 +27,12 @@ final class Scenery extends View {
         sky = new LinearGradient(0, 0, 0, horizon, new int[] {0xFF2A1258, 0xFF8A2E86, 0xFFF0605A, 0xFFFFB347},
                 new float[] {0, 0.42f, 0.78f, 1}, Shader.TileMode.CLAMP);
         sea = new LinearGradient(0, horizon, 0, h, 0xFF2BA6C4, 0xFF0B3A6B, Shader.TileMode.CLAMP);
-        portal = new RadialGradient(w * 0.24f, h * 0.3f, h * 0.42f, new int[] {0xFF14062E, 0xFF5B21A8, 0x99C04BEB, 0},
+        px = w > h ? w * 0.24f : w * 0.5f;
+        py = w > h ? h * 0.3f : h * 0.16f;
+        pr = Math.min(w, h) * (w > h ? 0.42f : 0.55f);
+        portal = new RadialGradient(px, py, pr, new int[] {0xFF14062E, 0xFF5B21A8, 0x99C04BEB, 0},
                 new float[] {0, 0.45f, 0.72f, 1}, Shader.TileMode.CLAMP);
-        glow = new RadialGradient(w * 0.7f, horizon, h * 0.6f, 0xCCFFE28A, 0x00FFB347, Shader.TileMode.CLAMP);
+        glow = new RadialGradient(w * 0.7f, horizon, Math.min(w, h) * 0.6f, 0xCCFFE28A, 0x00FFB347, Shader.TileMode.CLAMP);
     }
 
     @Override
@@ -38,15 +42,15 @@ final class Scenery extends View {
         fill(canvas, sky, 0, horizon + 1);
         paint.setShader(portal);
         canvas.save();
-        canvas.rotate(time * 6, w * 0.24f, h * 0.3f);
-        canvas.scale(1.12f, 0.92f, w * 0.24f, h * 0.3f);
-        canvas.drawCircle(w * 0.24f, h * 0.3f, h * 0.42f, paint);
+        canvas.rotate(time * 6, px, py);
+        canvas.scale(1.12f, 0.92f, px, py);
+        canvas.drawCircle(px, py, pr, paint);
         canvas.restore();
         paint.setShader(glow);
-        canvas.drawCircle(w * 0.7f, horizon, h * 0.6f, paint);
+        canvas.drawCircle(w * 0.7f, horizon, Math.min(w, h) * 0.6f, paint);
         paint.setShader(null);
         paint.setColor(0xFFFFF0B8);
-        canvas.drawCircle(w * 0.7f, horizon, h * 0.1f, paint);
+        canvas.drawCircle(w * 0.7f, horizon, Math.min(w, h) * 0.1f, paint);
         rock(canvas, 0xFF5A2A5C, w * 0.42f, horizon, w * 0.13f, h * 0.2f);
         rock(canvas, 0xFF6E3558, w * 0.93f, horizon, w * 0.16f, h * 0.27f);
         fill(canvas, sea, horizon, h);
@@ -65,12 +69,8 @@ final class Scenery extends View {
         path.quadTo(w * 0.14f, h * 0.8f, w * 0.34f, h);
         path.close();
         canvas.drawPath(path, paint);
-        palm(canvas, w * 0.045f, h * 0.88f, h * 0.55f, 0.16f, time);
-        palm(canvas, w * 0.12f, h * 0.88f, h * 0.36f, -0.12f, time + 2);
-        // Escurece à direita, onde ficam os ajustes
-        paint.setShader(new LinearGradient(w * 0.3f, 0, w * 0.5f, 0, 0, 0x66100520, Shader.TileMode.CLAMP));
-        canvas.drawRect(w * 0.3f, 0, w, h, paint);
-        paint.setShader(null);
+        palm(canvas, w * 0.045f, h * 0.88f, Math.min(h * 0.55f, w * 0.7f), 0.16f, time);
+        palm(canvas, w * 0.12f, h * 0.88f, Math.min(h * 0.36f, w * 0.45f), -0.12f, time + 2);
         postInvalidateDelayed(40);
     }
 
