@@ -13,7 +13,7 @@
 
 [Recursos](#-recursos) · [Como jogar](#-como-jogar) · [Desempenho](#-desempenho) · [Próximos passos](#-próximos-passos) · [Compilar](#-compilar) · [Créditos](#-créditos)
 
-<img src="docs/android/praia.jpg" alt="Crash correndo na praia, com os controles na tela" width="880">
+<img src="docs/android/titulo.jpg" alt="A tela de título com o logo Crash Twinsanity Beyond sobre o mar" width="880">
 
 </div>
 
@@ -31,6 +31,9 @@ Não há emulador nem BIOS: o app lê as fases, as músicas e os vídeos do seu 
 <tr>
 <td width="50%"><img src="docs/android/cachoeira.jpg" alt="A praia vista do alto"></td>
 <td width="50%"><img src="docs/android/mar.jpg" alt="Crash e Aku Aku na beira do mar"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/android/praia.jpg" alt="Crash correndo na praia, com os controles na tela"></td>
 </tr>
 <tr>
 <td colspan="2"><img src="docs/android/barra-lateral.jpg" alt="A barra lateral de ajustes aberta dentro do jogo"></td>
@@ -96,7 +99,7 @@ Testou em outro celular? Conte numa [issue](../../issues), com o log que o Launc
 - [ ] Desenho dividido em mais núcleos, para chegar a 60 FPS estáveis
 - [ ] Menos engasgos ao entrar nas fases
 - [ ] Medição em aparelhos com Mali
-- [ ] **BEYOND** flutuando junto do logo 3D na tela de título
+- [ ] **BEYOND** junto do logo 3D na tela de título (já roda no celular, o código entra no próximo envio)
 - [ ] Primeiro APK para baixar
 - [ ] Teste de fases novas
 
