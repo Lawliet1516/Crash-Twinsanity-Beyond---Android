@@ -378,7 +378,8 @@ void Gpu::Uniform(s32 location, UniformKind kind, u32 count, const void* values,
         return;
     }
 
-    if (!array && program_ != 0 && program_ < (1u << 20) && location < 4096)
+    // (Só até 4 palavras cabem no valor guardado: uma matriz vai sempre)
+    if (!array && count <= 4 && program_ != 0 && program_ < (1u << 20) && location < 4096)
     {
         if (uniforms_.size() <= program_)
         {
@@ -415,7 +416,9 @@ void Gpu::Uniform(s32 location, UniformKind kind, u32 count, const void* values,
     command.kind = kind;
     command.count = static_cast<u8>(count);
     command.array = array ? 1 : 0;
-    std::memcpy(command.values, values, count * sizeof(u32));
+    // Com mais de 4 palavras os dados seguem além de values, no espaço extra já reservado: __builtin_memcpy, que o FORTIFY do
+    // Android não confere contra os 16 bytes do campo
+    __builtin_memcpy(command.values, values, count * sizeof(u32));
 }
 
 void Gpu::Uniform1i(s32 location, s32 x)
