@@ -88,7 +88,7 @@ Dentro do jogo, toque em **≡** no alto da tela, ou no **voltar** do Android, p
 Os perfis de GPU ainda são estimativas: só um aparelho foi medido, e **nenhum com Mali**.
 Testou em outro celular? Conte numa [issue](../../issues), com o log que o Launcher gera.
 
-## 🗺️ Próximos passos
+## 🚀 Próximos passos
 
 - [x] Jogo rodando nativo, com som, vídeos e Vulkan
 - [x] Launcher, controles na tela e Bluetooth
