@@ -12,6 +12,14 @@
 #include <cstdlib>
 #include <cstring>
 
+#if defined(__ANDROID__)
+namespace Native
+{
+// livesettings.cpp
+void LiveSettingsFrame();
+}
+#endif
+
 namespace
 {
 using namespace Platform::Pads;
@@ -292,6 +300,9 @@ s32 Platform::Pads::Read(s32 port, s32 slot, u8* data)
         std::_Exit(0);
     }
 
+#if defined(__ANDROID__)
+    Native::LiveSettingsFrame();
+#endif
     Native::SnapshotFrame();
     Native::QuickStartFrame();
     NativeFixes::Frame();

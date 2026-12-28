@@ -1,7 +1,6 @@
 package org.twinsanity.beyond;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -46,11 +45,11 @@ public class TouchPad extends View {
         super(context);
         this.editing = editing;
         layout = new PadLayout(context);
-        SharedPreferences prefs = context.getSharedPreferences("beyond", Context.MODE_PRIVATE);
-        floating = prefs.getInt("app.floating", 1) != 0;
-        dragCamera = prefs.getInt("app.camera", 0) == 0;
-        haptic = prefs.getInt("app.haptic", 1) != 0;
-        opacity = 25 + 15 * prefs.getInt("app.opacity", 3);
+        GameSettings prefs = new GameSettings(context);
+        floating = prefs.get("app.floating", 1) != 0;
+        dragCamera = prefs.get("app.camera", 0) == 0;
+        haptic = prefs.get("app.haptic", 1) != 0;
+        opacity = 25 + 15 * prefs.get("app.opacity", 3);
         font = Typeface.createFromAsset(context.getAssets(), "fonts/LuckiestGuy-Regular.ttf");
     }
 

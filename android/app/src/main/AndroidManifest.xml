@@ -11,6 +11,10 @@
 
     <application android:label="Crash Twinsanity Beyond" android:icon="@mipmap/ic_launcher" android:appCategory="game" android:hardwareAccelerated="true"
         android:extractNativeLibs="true" android:requestLegacyExternalStorage="true">
+        <!-- A tela toda também em aparelhos compridos; os da Xiaomi e da Huawei perguntam do seu jeito -->
+        <meta-data android:name="android.max_aspect" android:value="3.0" />
+        <meta-data android:name="notch.config" android:value="portrait|landscape" />
+        <meta-data android:name="android.notch_support" android:value="true" />
         <activity android:name=".LauncherActivity" android:exported="true" android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar">

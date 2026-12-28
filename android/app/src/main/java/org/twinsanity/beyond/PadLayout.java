@@ -1,7 +1,6 @@
 package org.twinsanity.beyond;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 
 /** Onde fica cada peça do controle na tela: o centro em frações da tela e o tamanho, os do jogador ou os padrões. */
 final class PadLayout {
@@ -13,14 +12,14 @@ final class PadLayout {
             {0.06f, 0.11f, 1.35f}, {0.94f, 0.11f, 1.35f}, {0.08f, 0.37f, 1.9f}, {0.44f, 0.93f, 0.95f}, {0.56f, 0.93f, 0.95f}};
 
     final float[] x = new float[COUNT], y = new float[COUNT], size = new float[COUNT];
-    private final SharedPreferences prefs;
+    private final GameSettings settings;
 
     PadLayout(Context context) {
-        prefs = context.getSharedPreferences("beyond", Context.MODE_PRIVATE);
+        settings = new GameSettings(context);
         for (int i = 0; i < COUNT; i++) {
-            x[i] = prefs.getFloat("pad.x" + i, DEFAULTS[i][0]);
-            y[i] = prefs.getFloat("pad.y" + i, DEFAULTS[i][1]);
-            size[i] = prefs.getFloat("pad.s" + i, 1);
+            x[i] = settings.number("pad.x" + i, DEFAULTS[i][0]);
+            y[i] = settings.number("pad.y" + i, DEFAULTS[i][1]);
+            size[i] = settings.number("pad.s" + i, 1);
         }
     }
 
@@ -37,10 +36,11 @@ final class PadLayout {
     }
 
     void save() {
-        SharedPreferences.Editor edit = prefs.edit();
         for (int i = 0; i < COUNT; i++) {
-            edit.putFloat("pad.x" + i, x[i]).putFloat("pad.y" + i, y[i]).putFloat("pad.s" + i, size[i]);
+            settings.put("pad.x" + i, x[i]);
+            settings.put("pad.y" + i, y[i]);
+            settings.put("pad.s" + i, size[i]);
         }
-        edit.apply();
+        settings.save();
     }
 }

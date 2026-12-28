@@ -335,6 +335,21 @@ void SetOption(Option option, s32 value)
     ApplyOption(option);
 }
 
+// By options.txt's names (livesettings.cpp)
+bool FindOption(const char* name, Option* option)
+{
+    for (const OptionInfo& info : Infos)
+    {
+        if (SDL_strcmp(info.name, name) == 0)
+        {
+            *option = info.option;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void LogOptions()
 {
     Read();

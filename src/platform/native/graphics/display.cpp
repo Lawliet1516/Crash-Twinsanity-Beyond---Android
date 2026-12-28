@@ -130,15 +130,21 @@ void main()
 }
 )";
 
+// The picture's shape: 0 the options', 1 the window's own with the ultrawide option (a 20:9 phone), 2 stretched ($TWIN_ASPECT's
+// window and stretch, then livesettings.cpp's)
+std::atomic<int> g_AspectMode{[]
+{
+    const char* shape = std::getenv("TWIN_ASPECT");
+    return shape == nullptr ? 0 : std::strcmp(shape, "window") == 0 ? 1 : std::strcmp(shape, "stretch") == 0 ? 2 : 0;
+}()};
+
 // The picture's place in a window of these pixels: the TV's shape, letterboxed or pillarboxed
 void ViewRect(s32 width, s32 height, s32* x, s32* y, s32* viewWidth, s32* viewHeight)
 {
     // A widescreen TV is 16:9, or 21:9 with the ultrawide option (the game projects for it); the frame buffers are the PS2's
     // either way (an anamorphic picture), only its shape on the window changes
-    // ($TWIN_ASPECT=stretch: the whole window whatever the picture's shape)
-    static const char* shape = std::getenv("TWIN_ASPECT");
-    static const bool stretched = shape != nullptr && std::strcmp(shape, "stretch") == 0;
-    if (stretched)
+    // (g_AspectMode 2: the whole window whatever the picture's shape)
+    if (g_AspectMode == 2)
     {
         *x = 0;
         *y = 0;
@@ -725,7 +731,11 @@ void NoteWindowSize()
     g_WindowPixelHeight = height;
     if (width > 0 && height > 0)
     {
-        g_WindowAspect = static_cast<float>(width) / static_cast<float>(height);
+        const float aspect = static_cast<float>(width) / static_cast<float>(height);
+        if (g_WindowAspect.exchange(aspect) != aspect)
+        {
+            Native::Log("graphics: the window is %dx%d", width, height);
+        }
     }
 }
 
@@ -793,9 +803,32 @@ void ApplyGraphicsSettings()
 }
 }
 
+namespace NativeGraphics
+{
+namespace
+{
+constexpr s32 SkipAuto = -1;
+std::atomic<s32> g_FrameSkipMode{[]
+{
+    const char* text = std::getenv("TWIN_FRAME_SKIP");
+    return text == nullptr ? 0 : std::strcmp(text, "auto") == 0 ? SkipAuto : std::clamp(std::atoi(text), 0, 3);
+}()};
+}
+}
+
 float NativeGraphicsWindowAspect()
 {
-    return g_WindowAspect;
+    return g_AspectMode == 1 ? g_WindowAspect.load() : 0.0f;
+}
+
+void NativeGraphicsSetAspectMode(int mode)
+{
+    g_AspectMode = mode;
+}
+
+void NativeGraphicsSetFrameSkip(int skip)
+{
+    NativeGraphics::g_FrameSkipMode = skip < 0 ? NativeGraphics::SkipAuto : std::min(skip, 3);
 }
 
 bool NativeGraphicsSetRenderer(int which)
@@ -1314,16 +1347,9 @@ namespace
 // The frame skip ($TWIN_FRAME_SKIP: 0 off, 1 to 3 that many frames not drawn after each one drawn, auto as the render thread falls
 // behind, two in a row at most): the game goes on at its rate, the GS's drawing (the render thread's and the graphics card's work)
 // is left out. Only while the game's played: menus and loading screens draw pictures once and keep them
-constexpr s32 SkipAuto = -1;
-
 s32 FrameSkip()
 {
-    static const s32 skip = []
-    {
-        const char* text = std::getenv("TWIN_FRAME_SKIP");
-        return text == nullptr ? 0 : std::strcmp(text, "auto") == 0 ? SkipAuto : std::clamp(std::atoi(text), 0, 3);
-    }();
-    return skip;
+    return g_FrameSkipMode;
 }
 
 // The frame just built wasn't drawn; whether the next one will be
@@ -1355,7 +1381,9 @@ bool SkipNextFrame()
 void ShowFrame()
 {
     NoteWindowSize();
-    if (FrameSkip() != 0 && RenderThreadActive())
+    // (Turned off while playing: once more, for the drawing to go on)
+    const bool skipping = (FrameSkip() != 0 || g_FrameSkipped) && RenderThreadActive();
+    if (skipping)
     {
         const bool skipped = g_FrameSkipped;
         g_FrameSkipped = SkipNextFrame();
@@ -1381,7 +1409,7 @@ void ShowFrame()
     CaptureShown();
     // This frame's picture made on the render thread; the one before it, made by now or waited for, shown
     u64 frame = RenderQueueFrame([](u64 made) { MakeShown(made); });
-    if (FrameSkip() != 0)
+    if (skipping)
     {
         RenderCall([skip = g_FrameSkipped] { GetHardware().gs->skipDraws = skip; });
     }
