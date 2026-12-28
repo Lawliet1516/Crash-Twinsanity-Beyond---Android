@@ -76,32 +76,49 @@ void StartSdl()
     }
 }
 
-// The first gamepad plugged in, kept until it's unplugged
+// The gamepads plugged in, all open; the one used last plays (a Bluetooth controller and Android's touch pad take turns by
+// themselves), else the first
+SDL_JoystickID g_UsedLast = 0;
+
 void FindGamepad()
 {
-    if (g_Gamepad != nullptr && SDL_GamepadConnected(g_Gamepad))
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    SDL_JoystickID wanted = 0;
+    for (int i = 0; ids != nullptr && i < count; i++)
+    {
+        if (SDL_GetGamepadFromID(ids[i]) == nullptr)
+        {
+            if (SDL_Gamepad* opened = SDL_OpenGamepad(ids[i]))
+            {
+                Native::Log("pads: %s", SDL_GetGamepadName(opened));
+            }
+        }
+
+        if (wanted == 0 || ids[i] == g_UsedLast)
+        {
+            wanted = ids[i];
+        }
+    }
+
+    SDL_free(ids);
+    if (g_Gamepad != nullptr && !SDL_GamepadConnected(g_Gamepad))
+    {
+        SDL_CloseGamepad(g_Gamepad);
+        g_Gamepad = nullptr;
+    }
+
+    if (wanted == 0 || (g_Gamepad != nullptr && SDL_GetGamepadID(g_Gamepad) == wanted))
     {
         return;
     }
 
     if (g_Gamepad != nullptr)
     {
-        SDL_CloseGamepad(g_Gamepad);
-        g_Gamepad = nullptr;
+        SDL_RumbleGamepad(g_Gamepad, 0, 0, 0);
     }
 
-    int count = 0;
-    SDL_JoystickID* ids = SDL_GetGamepads(&count);
-    if (ids != nullptr && count > 0)
-    {
-        g_Gamepad = SDL_OpenGamepad(ids[0]);
-        if (g_Gamepad != nullptr)
-        {
-            Native::Log("pads: %s", SDL_GetGamepadName(g_Gamepad));
-        }
-    }
-
-    SDL_free(ids);
+    g_Gamepad = SDL_GetGamepadFromID(wanted);
 }
 }
 
@@ -234,6 +251,14 @@ bool WatchPadEvents(void*, SDL_Event* event)
         event->key.scancode < SDL_SCANCODE_COUNT)
     {
         g_Latched[event->key.scancode] = true;
+    }
+    else if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+    {
+        g_UsedLast = event->gbutton.which;
+    }
+    else if (event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (event->gaxis.value > 12000 || event->gaxis.value < -12000))
+    {
+        g_UsedLast = event->gaxis.which;
     }
     else if (event->type == SDL_EVENT_QUIT || event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
     {

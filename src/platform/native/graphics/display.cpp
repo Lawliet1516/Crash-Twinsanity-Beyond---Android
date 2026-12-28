@@ -1,3 +1,4 @@
+#include "game/gamecontroller.h"
 #include "display.h"
 
 #include "capture.h"
@@ -134,6 +135,18 @@ void ViewRect(s32 width, s32 height, s32* x, s32* y, s32* viewWidth, s32* viewHe
 {
     // A widescreen TV is 16:9, or 21:9 with the ultrawide option (the game projects for it); the frame buffers are the PS2's
     // either way (an anamorphic picture), only its shape on the window changes
+    // ($TWIN_ASPECT=stretch: the whole window whatever the picture's shape)
+    static const char* shape = std::getenv("TWIN_ASPECT");
+    static const bool stretched = shape != nullptr && std::strcmp(shape, "stretch") == 0;
+    if (stretched)
+    {
+        *x = 0;
+        *y = 0;
+        *viewWidth = width;
+        *viewHeight = height;
+        return;
+    }
+
     f32 aspect = g_WidescreenTv != 0 ? NativeFixes::WideTvAspect() : 4.0f / 3.0f;
     *viewWidth = width;
     *viewHeight = static_cast<s32>(static_cast<f32>(width) / aspect);
@@ -598,6 +611,7 @@ std::atomic<int> g_ScaleSetting{4};
 std::atomic<int> g_Supersample{1};
 // The window's height in pixels, as the main thread last saw it (the scale setting 0 goes by it)
 std::atomic<int> g_WindowPixelHeight{0};
+std::atomic<float> g_WindowAspect{0.0f};
 
 // ------------------------------------------------------------------------------------------------------- the shader programs
 // The hardware renderer's shader programs (one for each combination of the GS's states the game draws with) made at its start,
@@ -709,6 +723,10 @@ void NoteWindowSize()
     }
 
     g_WindowPixelHeight = height;
+    if (width > 0 && height > 0)
+    {
+        g_WindowAspect = static_cast<float>(width) / static_cast<float>(height);
+    }
 }
 
 // The renderer and scale settings applied (at the start, and after each picture), on the GS's side. Before the render thread
@@ -773,6 +791,11 @@ void ApplyGraphicsSettings()
         GetHardware().gs->SetScale(std::min<u32>(scale, 4));
     }
 }
+}
+
+float NativeGraphicsWindowAspect()
+{
+    return g_WindowAspect;
 }
 
 bool NativeGraphicsSetRenderer(int which)
@@ -972,7 +995,7 @@ void SetPacing(bool paced)
 
 void SetFrameRate(s32 rate)
 {
-    g_FrameRate = rate == 0 ? -1 : rate > 60 ? rate : 0;
+    g_FrameRate = rate == 0 ? -1 : rate == 50 || rate == 60 ? 0 : rate;
 }
 
 // The next vertical blank: a field's time after the last one (50 Hz PAL, 60000/1001 Hz NTSC); late frames start counting again
@@ -1286,9 +1309,66 @@ u64 PresentNanoseconds()
     return g_PresentNanoseconds.load(std::memory_order_relaxed);
 }
 
+namespace
+{
+// The frame skip ($TWIN_FRAME_SKIP: 0 off, 1 to 3 that many frames not drawn after each one drawn, auto as the render thread falls
+// behind, two in a row at most): the game goes on at its rate, the GS's drawing (the render thread's and the graphics card's work)
+// is left out. Only while the game's played: menus and loading screens draw pictures once and keep them
+constexpr s32 SkipAuto = -1;
+
+s32 FrameSkip()
+{
+    static const s32 skip = []
+    {
+        const char* text = std::getenv("TWIN_FRAME_SKIP");
+        return text == nullptr ? 0 : std::strcmp(text, "auto") == 0 ? SkipAuto : std::clamp(std::atoi(text), 0, 3);
+    }();
+    return skip;
+}
+
+// The frame just built wasn't drawn; whether the next one will be
+bool g_FrameSkipped = false;
+s32 g_SkippedInARow = 0;
+
+bool SkipNextFrame()
+{
+    const s32 mode = FrameSkip();
+    static u64 waitedBefore = 0;
+    const u64 waited = RenderWaitNanoseconds();
+    const u64 waitedNow = waited - waitedBefore;
+    waitedBefore = waited;
+    if (mode == 0 || G_GameController == nullptr || G_GameController->State() != GameController::StatePlaying)
+    {
+        return false;
+    }
+
+    if (mode != SkipAuto)
+    {
+        return g_SkippedInARow < mode;
+    }
+
+    // Behind: the game waited for the render thread over 4 ms, a fourth of a frame at 60
+    return g_SkippedInARow < 2 && (waitedNow > 4000000 || (g_SkippedInARow == 1 && waitedNow > 2000000));
+}
+}
+
 void ShowFrame()
 {
     NoteWindowSize();
+    if (FrameSkip() != 0 && RenderThreadActive())
+    {
+        const bool skipped = g_FrameSkipped;
+        g_FrameSkipped = SkipNextFrame();
+        g_SkippedInARow = g_FrameSkipped ? g_SkippedInARow + 1 : 0;
+        if (skipped)
+        {
+            // Nothing new to show: the next frame's drawing on or off, after what this one queued
+            RenderCall([skip = g_FrameSkipped] { GetHardware().gs->skipDraws = skip; });
+            RenderFlush();
+            return;
+        }
+    }
+
     // The card's time of the frames before on this thread's context (the window's: the picture shown, the UI over it; with one
     // thread everything), read where it's there (gputime.h)
     GpuTimeFrame();
@@ -1301,6 +1381,11 @@ void ShowFrame()
     CaptureShown();
     // This frame's picture made on the render thread; the one before it, made by now or waited for, shown
     u64 frame = RenderQueueFrame([](u64 made) { MakeShown(made); });
+    if (FrameSkip() != 0)
+    {
+        RenderCall([skip = g_FrameSkipped] { GetHardware().gs->skipDraws = skip; });
+    }
+
     const Shown* shown = nullptr;
     if (frame > 1)
     {

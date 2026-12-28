@@ -753,6 +753,8 @@ public:
     u32 traceSource = ~0u;
     // Counts for TWIN_FRAME_STATS: primitives drawn and their bounding boxes' pixels
     u64 primitivesDrawn = 0;
+    // A frame whose picture isn't shown (display.cpp's frame skip): its primitives aren't drawn; registers and transfers go on
+    bool skipDraws = false;
     u64 boxPixels = 0;
 
 private:

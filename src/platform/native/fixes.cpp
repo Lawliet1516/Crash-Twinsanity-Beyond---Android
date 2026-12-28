@@ -3,6 +3,7 @@
 
 #include "gameoptions.h"
 #include "native.h"
+#include "graphics/window.h"
 #include "ui/nativeui.h"
 
 #include "game/renderer.h"
@@ -97,6 +98,15 @@ f32 WideTvAspect()
     constexpr f32 SuperUltrawideAspect = 32.0f / 9.0f;
     // 16:10 (THE LIST 43): the Steam Deck's screen
     constexpr f32 Aspect1610 = 1.6f;
+    // $TWIN_ASPECT=window (Android's "whole screen"): the ultrawide option's way with the window's own shape (a 20:9 phone)
+    static const char* shape = std::getenv("TWIN_ASPECT");
+    static const bool window = shape != nullptr && std::strcmp(shape, "window") == 0;
+    if (window && Ultrawide())
+    {
+        const f32 aspect = NativeGraphicsWindowAspect();
+        return aspect > 1.4f && aspect < 3.6f ? aspect : UltrawideAspect;
+    }
+
     return SuperUltrawide() ? SuperUltrawideAspect : Ultrawide() ? UltrawideAspect : Widescreen1610() ? Aspect1610 : WideAspect;
 }
 

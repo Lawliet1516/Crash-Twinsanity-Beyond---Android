@@ -11,6 +11,38 @@
 
 namespace Ee
 {
+#if defined(__aarch64__)
+// arm64: FPCR's rounding bits (23-22, 0 to nearest, 3 toward zero) read and written in place, and written only when they change
+// (a write waits for the floating point work before it): bionic's fegetround and fesetround are calls into libm
+class FpcrRounding
+{
+public:
+    explicit FpcrRounding(unsigned long mode)
+    {
+        asm volatile("mrs %0, fpcr" : "=r"(saved_));
+        const unsigned long wanted = (saved_ & ~(3ul << 22)) | mode << 22;
+        changed_ = wanted != saved_;
+        if (changed_)
+        {
+            asm volatile("msr fpcr, %0" : : "r"(wanted) : "memory");
+        }
+    }
+    ~FpcrRounding()
+    {
+        if (changed_)
+        {
+            asm volatile("msr fpcr, %0" : : "r"(saved_) : "memory");
+        }
+    }
+    FpcrRounding(const FpcrRounding&) = delete;
+    FpcrRounding& operator=(const FpcrRounding&) = delete;
+
+private:
+    unsigned long saved_;
+    bool changed_;
+};
+#endif
+
 class RoundTowardZero
 {
 public:
@@ -20,6 +52,11 @@ public:
 
 private:
     unsigned int saved_;
+#elif defined(__aarch64__)
+    RoundTowardZero() : rounding_(3) {}
+
+private:
+    FpcrRounding rounding_;
 #else
     RoundTowardZero() : saved_(std::fegetround()) { std::fesetround(FE_TOWARDZERO); }
     ~RoundTowardZero() { std::fesetround(saved_); }
@@ -43,6 +80,11 @@ public:
 
 private:
     unsigned int saved_;
+#elif defined(__aarch64__)
+    RoundToNearest() : rounding_(0) {}
+
+private:
+    FpcrRounding rounding_;
 #else
     RoundToNearest() : saved_(std::fegetround()) { std::fesetround(FE_TONEAREST); }
     ~RoundToNearest() { std::fesetround(saved_); }

@@ -54,6 +54,19 @@ bool g_InChase = false;
 // The option's frame rate (0 unlimited)
 s32 ChosenFrameRate()
 {
+    // $TWIN_FRAME_LIMIT: fewer frames than the option's (the Android launcher's 30, 40 or 45 for weaker phones); the game's clock
+    // takes the time that passed, so its speed stays
+    static const s32 limit = []
+    {
+        const char* text = std::getenv("TWIN_FRAME_LIMIT");
+        const s32 rate = text != nullptr ? std::atoi(text) : 0;
+        return rate >= 20 && rate < NtscFramesPerSecond ? rate : 0;
+    }();
+    if (limit != 0)
+    {
+        return limit;
+    }
+
     return FrameRates[std::clamp(GetOption(OptionRefresh60), 0, 4)];
 }
 

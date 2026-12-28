@@ -1,5 +1,8 @@
 #pragma once
 
+// The window's shape (its pixels' width over their height), 0 before it's known
+float NativeGraphicsWindowAspect();
+
 // The window the game's picture is shown in: the native platform makes it (SDL3) and hands it over at start-up; the graphics show
 // each frame there through the window's backend (display.cpp, THE LIST 72): OpenGL 3.3 core on a context of the window's (made
 // with SDL_WINDOW_OPENGL), or Vulkan through SDL's GPU API (made with SDL_WINDOW_VULKAN, when NativeGraphicsVulkanWanted says so).

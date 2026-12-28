@@ -6,17 +6,21 @@
     <!-- A imagem do disco fica onde você a pôs (Download etc.): sem isto o jogo teria de copiar os 2,4 GB -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <application android:label="Crash Twinsanity Beyond" android:appCategory="game" android:hardwareAccelerated="true"
+    <application android:label="Crash Twinsanity Beyond" android:icon="@mipmap/ic_launcher" android:appCategory="game" android:hardwareAccelerated="true"
         android:extractNativeLibs="true" android:requestLegacyExternalStorage="true">
         <activity android:name=".LauncherActivity" android:exported="true" android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".ControlsActivity" android:exported="false" android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <!-- Processo próprio: o jogo termina com exit() -->
         <activity android:name=".GameActivity" android:exported="false" android:process=":game"
             android:screenOrientation="sensorLandscape" android:launchMode="singleInstance"

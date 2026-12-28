@@ -222,6 +222,11 @@ bool GsDebugging()
 
 void Gs::DrawPrimitive(const Vertex* vertexes, u32 count)
 {
+    if (skipDraws)
+    {
+        return;
+    }
+
     StateCache& cache = t_StateCache;
     static const bool caching = StateCaching();
     // The backend draws from the cache's own state, not a copy (copying its 800 bytes a primitive was a twelfth of the render
@@ -454,6 +459,11 @@ void Gs::FinishStrip(u32 count)
 
 void Gs::DrawStripPrimitives(const Vertex* vertexes, const u8* kicks, u32 count)
 {
+    if (skipDraws)
+    {
+        return;
+    }
+
     StateCache& cache = t_StateCache;
     const u32 end = count - 2;
     u32 at = 0;
@@ -540,6 +550,11 @@ void ExpandPrepared(const u8* entries, u32 count, std::vector<u8>& writes)
 // made once and the backend called once for as many as it draws in a row
 void Gs::DrawPrimitives(const Vertex* vertexes, u32 count, u32 runLength)
 {
+    if (skipDraws)
+    {
+        return;
+    }
+
     StateCache& cache = t_StateCache;
     u32 done = 0;
     while (done < runLength)
