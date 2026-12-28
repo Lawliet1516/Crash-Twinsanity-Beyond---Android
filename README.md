@@ -1,61 +1,161 @@
 <div align="center">
 
-<img src="docs/banner.png" alt="Crash Twinsanity Beyond" width="100%">
+<img src="docs/banner.png" alt="Crash Twinsanity Beyond" width="720">
 
-# Crash Twinsanity Beyond — Android
+# Crash Twinsanity Beyond
 
-**Crash Twinsanity (PlayStation 2) rodando nativo no Android, sem emulador.**
+### O clássico do PlayStation 2 rodando nativo no Android. Sem emulador.
 
-![Status](https://img.shields.io/badge/status-em%20desenvolvimento-orange?style=flat-square)
-![Plataforma](https://img.shields.io/badge/plataforma-Android%20arm64-blue?style=flat-square)
+![Android 9+](https://img.shields.io/badge/Android-9%20ou%20mais%20novo-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+![ARM64](https://img.shields.io/badge/ARM64-nativo-FF7A1A?style=for-the-badge)
+![Vulkan](https://img.shields.io/badge/Vulkan-gráficos-A32036?style=for-the-badge&logo=vulkan&logoColor=white)
+![Status](https://img.shields.io/badge/status-em%20desenvolvimento-7A2BD6?style=for-the-badge)
+
+[Recursos](#-recursos) · [Como jogar](#-como-jogar) · [Desempenho](#-desempenho) · [Próximos passos](#-próximos-passos) · [Compilar](#-compilar) · [Créditos](#-créditos)
+
+<img src="docs/android/praia.jpg" alt="Crash correndo na praia, com os controles na tela" width="880">
 
 </div>
 
 > [!IMPORTANT]
-> **Ainda não há APK jogável.** O porte está no começo.
->
-> **Nenhum arquivo do jogo está aqui.** Você precisa da imagem do seu próprio disco PAL (SLES-52568).
-> Não peça ISO nem arquivos do jogo: esses pedidos são fechados.
+> **Traga o seu próprio disco.** Nenhum arquivo do jogo está aqui nem vem com o app.
+> Você precisa da imagem do seu disco europeu (PAL, **SLES-52568**).
+> Pedidos de ISO ou de arquivos do jogo são fechados.
 
-## Andamento
+## 🌴 O que é
 
-| Etapa | Estado |
-| --- | --- |
-| Código do jogo e bibliotecas (SDL3, glslang, FFmpeg) para Android arm64 | ✅ |
-| Dados do jogo gerados a partir do disco e ligação do programa | ✅ |
-| APK com escolha do disco, controles na tela e Vulkan | ✅ compila e instala |
-| Teste no celular (imagem, som, controles, desempenho) | 🔧 próximo passo |
+O código do jogo, reescrito em C++ por fãs, compilado direto para o processador do celular.
+Não há emulador nem BIOS: o app lê as fases, as músicas e os vídeos do seu disco enquanto você joga.
 
-Aparelho alvo dos testes: Snapdragon 7s Gen 2 (Adreno 710), Android 16.
-A versão mínima planejada é o Android 9 (API 28).
+<table>
+<tr>
+<td width="50%"><img src="docs/android/cachoeira.jpg" alt="A praia vista do alto"></td>
+<td width="50%"><img src="docs/android/mar.jpg" alt="Crash e Aku Aku na beira do mar"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/android/barra-lateral.jpg" alt="A barra lateral de ajustes aberta dentro do jogo"></td>
+</tr>
+</table>
 
-## Compilar
+<div align="center"><sub>Fotos tiradas em um Redmi Note 13 Pro 5G.</sub></div>
 
-Precisa do Linux, do Android SDK (NDK `29.0.14206865`, CMake `3.31.6`), de um JDK 17 ou mais novo, do Python 3 e do [toolchain do ps2dev](https://github.com/ps2dev/ps2dev/releases/tag/latest) extraído em `build/native/deps/ps2/` (ou apontado por `PS2DEV`).
+## ✨ Recursos
+
+**🎮 Controles**
+- Controles na tela redesenhados. Você muda a posição, o tamanho e a opacidade de cada peça.
+- Analógico fixo ou que aparece onde o dedo toca, e câmera arrastando o dedo.
+- Controle Bluetooth: o jogo passa para o último que você usou, e os botões da tela somem sozinhos.
+
+**🖼️ Gráficos**
+- Resolução interna de 1x a 8x a do PlayStation 2.
+- Perfis Economia, Equilibrado, Qualidade e Ultra, escolhidos pela GPU do aparelho.
+- Suavização de bordas, filtro de texturas, distância de visão e pacotes de texturas do PCSX2.
+- Tela em 4:3 original, 16:9, 21:9, cheia ou esticada.
+
+**⚡ Desempenho**
+- Limite de 30, 40, 45 ou 60 quadros, sem mudar a velocidade do jogo.
+- Pulo de quadros automático ou fixo.
+- Contador de FPS.
+
+**🧰 Launcher**
+- Importa a sua ISO, ou extrai de um `.zip`.
+- Os mesmos ajustes numa **barra lateral dentro do jogo**, valendo na hora.
+- Logs num `.zip`, para salvar ou enviar quando algo der errado.
+
+**🥭 Extras do jogo, todos opcionais**
+- Pular cenas, vidas infinitas, pulo duplo, sombra no ar, câmera automática, escolha de fases, cronômetro e correções de defeitos do original.
+
+## 📱 Como jogar
+
+> [!NOTE]
+> Ainda não há APK publicado. Por enquanto é preciso [compilar](#-compilar).
+
+1. Instale o APK e abra o **Crash Twinsanity Beyond**.
+2. Permita o acesso aos arquivos, para o app ler o seu disco sem copiá-lo.
+3. Se a ISO estiver na pasta Download, o app a encontra sozinho. Senão, toque em **IMPORTAR ISO**.
+4. Toque em **JOGAR**.
+
+Dentro do jogo, toque em **≡** no alto da tela, ou no **voltar** do Android, para abrir os ajustes.
+
+**Você precisa de:** Android 9 ou mais novo, processador ARM64, GPU com Vulkan e uns 2,5 GB livres para a imagem do disco.
+
+## 📊 Desempenho
+
+| Aparelho | GPU | Onde | Ajuste | Resultado |
+| --- | --- | --- | --- | --- |
+| Redmi Note 13 Pro 5G | Adreno 710 | Praia | 2x | 47 FPS em média |
+
+Os perfis de GPU ainda são estimativas: só um aparelho foi medido, e **nenhum com Mali**.
+Testou em outro celular? Conte numa [issue](../../issues), com o log que o Launcher gera.
+
+## 🗺️ Próximos passos
+
+- [x] Jogo rodando nativo, com som, vídeos e Vulkan
+- [x] Launcher, controles na tela e Bluetooth
+- [x] Barra lateral de ajustes dentro do jogo
+- [ ] Desenho dividido em mais núcleos, para chegar a 60 FPS estáveis
+- [ ] Menos engasgos ao entrar nas fases
+- [ ] Medição em aparelhos com Mali
+- [ ] **BEYOND** flutuando junto do logo 3D na tela de título
+- [ ] Primeiro APK para baixar
+- [ ] Teste de fases novas
+
+## 🔧 Compilar
+
+<details>
+<summary><b>Passo a passo no Linux</b></summary>
+
+Você precisa de:
+
+- Android SDK com o NDK `29.0.14206865` e o CMake `3.31.6`;
+- JDK 17 ou mais novo e Python 3;
+- o [toolchain do ps2dev](https://github.com/ps2dev/ps2dev/releases/tag/latest), extraído em `build/native/deps/ps2/` ou apontado por `PS2DEV`;
+- a imagem do seu disco PAL.
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+
+# O programa do seu disco, separado em partes
 .venv/bin/python native/tools/iso_extract.py "seu-disco.iso" SLES_525.68
 .venv/bin/python tools/split.py
-sh android/deps.sh     # SDL3, glslang e FFmpeg para Android
-android/build.sh       # o jogo e o APK
+
+# SDL3, glslang e FFmpeg para Android, depois o jogo e o APK
+sh android/deps.sh
+android/build.sh
 ```
 
-O APK sai em `android/app/build/outputs/apk/debug/`. Ele contém código gerado a partir do seu disco: **é para uso próprio, não distribua**.
+O APK sai em `android/app/build/outputs/apk/debug/`.
 
-## De onde vem
+</details>
 
-Este é um fork de [Crash Twinsanity for Windows](https://github.com/GioPixelGH/Crash-Twinsanity-Windows), de GioPixelGH, que roda no Windows e no Linux. Ele existe graças a:
+<details>
+<summary><b>Onde fica cada coisa</b></summary>
 
-- [Smartkin](https://github.com/Smartkin/twinsanity-reversed): a descompilação do jogo inteiro em C++;
-- [HAB3X](https://github.com/HAB3X/Crash-Twinsanity-Mac): o porte nativo para Mac;
-- [GioPixelGH](https://github.com/GioPixelGH/Crash-Twinsanity-Windows): o porte para Windows e Linux, os 60 fps e o renderizador Vulkan.
+| Pasta | O que tem |
+| --- | --- |
+| `android/` | O app: Launcher, controles na tela, barra lateral e scripts de compilação |
+| `src/game/` | O código do jogo, da descompilação |
+| `src/platform/native/` | O que substitui o PlayStation 2: gráficos, som, controles, disco |
+| `native/` | A documentação e as ferramentas do porte para PC, em inglês |
 
-A documentação deles continua em [native/](native/) e [README_DECOMP.md](README_DECOMP.md).
+</details>
 
-## Licença
+## 💛 Créditos
 
-As mudanças do porte são MIT (veja [LICENSE](LICENSE) e [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+Este projeto é um fork e só existe por causa do trabalho destas pessoas:
+
+| Quem | O quê |
+| --- | --- |
+| [Smartkin](https://github.com/Smartkin/twinsanity-reversed) | A descompilação do jogo em C++ |
+| [HAB3X](https://github.com/HAB3X/Crash-Twinsanity-Mac) | O porte nativo para Mac |
+| [GioPixelGH](https://github.com/GioPixelGH/Crash-Twinsanity-Windows) | O porte para Windows e Linux, o Vulkan e a maior parte dos extras |
+| [Lawliet1516](https://github.com/Lawliet1516) | O porte para Android |
+
+Também usa SDL 3, FFmpeg, glslang, SMAA e as fontes Luckiest Guy e Fredoka. As licenças estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## 📜 Licença
+
+As mudanças feitas sobre o código importado são [MIT](LICENSE). A descompilação e o porte para Mac foram publicados sem licença, e os direitos continuam com os autores.
 
 Crash Twinsanity e Crash Bandicoot são marcas da Activision. PlayStation é marca da Sony Interactive Entertainment.
-Projeto de fã, sem vínculo nem endosso de nenhuma delas.
+Este é um projeto de fã, sem vínculo com nenhuma delas.
