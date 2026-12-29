@@ -46,6 +46,26 @@ public class GameActivity extends SDLActivity {
                 copy("fonts/" + name, new File(fonts, name));
             }
             copy("beyond.bin", new File(files, "beyond.bin"));
+            copy("mergulho/mergulho.bin", new File(files, "mergulho.bin"));
+            copy("porto/porto.bin", new File(files, "porto.bin"));
+            File menu = new File(files, "menu");
+            menu.mkdirs();
+            for (String name : getAssets().list("menu")) {
+                copy("menu/" + name, new File(menu, name));
+            }
+            Os.setenv("TWIN_WOOD_MENUS", menu.getAbsolutePath(), true);
+            if (java.util.Arrays.asList(getAssets().list("")).contains("voz.wav")) {
+                copy("voz.wav", new File(files, "voz.wav"));
+            }
+            // As texturas do app, no armazenamento interno: a água nova, e o remaster se houver
+            File textures = new File(getFilesDir(), "textures");
+            File water = new File(textures, "SLES-52568/replacements/water");
+            water.mkdirs();
+            for (String name : getAssets().list("water")) {
+                copy("water/" + name, new File(water, name));
+            }
+            Os.setenv("TWIN_OWN_TEXTURES", textures.getAbsolutePath(), true);
+            Os.setenv("TWIN_WATER", "1", true);
             Os.setenv("HOME", files.getAbsolutePath(), true);
             Os.setenv("XDG_CONFIG_HOME", files.getAbsolutePath(), true);
             Os.setenv("TWIN_UI_FONTS", fonts.getAbsolutePath(), true);

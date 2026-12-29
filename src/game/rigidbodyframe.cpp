@@ -13,6 +13,10 @@
 #include "game/reference.h"
 #include "game/rigidbody.h"
 
+#ifdef TWIN_NATIVE
+#include "fixes.h"
+#endif
+
 // An object node's rigid body over a frame (the bodies its node's motion moves, motion kinds below 9): stepped by its node's
 // velocity, pushed out of the instances around it (physics bodies' spheres and hulls, other rigid bodies, or only pushed away
 // from them), slid along what it touched, carried by what it rides, collided with its collision cache's triangles, and righted
@@ -957,6 +961,31 @@ u32 SlideAgainstWorld(ObjectRigidBody* body, const Vector4* sphere)
     return 1;
 }
 
+// How the halved push of two bodies is scaled for each case (retail: again by the overlap over the distance, or half of it, so
+// bodies in one another come apart by a fraction of the overlap a frame). With the bug fixes on: all of the overlap past one that
+// doesn't move, half of it each otherwise; what the push knocks the node by stays retail's
+#ifdef TWIN_NATIVE
+static bool BodiesPartWhole()
+{
+    return NativeFixes::RetailFixes();
+}
+#else
+static constexpr bool BodiesPartWhole()
+{
+    return false;
+}
+#endif
+
+static void KnockAsRetail(ObjectRigidBody* body, const Vector4* halved, f32 scale, f32 most)
+{
+    Vector4 push = *halved;
+    push.x = push.x * scale;
+    push.y = push.y * scale;
+    push.z = push.z * scale;
+    ClampLength(most, body, &push);
+    KnockByPush(body, &push);
+}
+
 // The spheres pushed apart, half the overlap each (all of it the other's when one doesn't move for the other), no further than
 // a radius; the body's node knocked and both told of the other's contact message
 u32 CollideRigidBodies(ObjectRigidBody* body, const Vector4* sphere, const Vector4* otherSphere, ObjectRigidBody* other)
@@ -1002,9 +1031,11 @@ u32 CollideRigidBodies(ObjectRigidBody* body, const Vector4* sphere, const Vecto
     push.z = push.z * half;
     // Retail bug: each case scales the halved push again (by the overlap over the distance, or half of it) where all of the
     // overlap or half of it was meant: the spheres come apart by a fraction of it a frame
+    const bool whole = BodiesPartWhole();
+    const Vector4 halved = push;
     if (body->bits.immovable)
     {
-        f32 scale = -depth / distance;
+        f32 scale = whole ? -2.0f : -depth / distance;
         push.x = push.x * scale;
         push.y = push.y * scale;
         push.z = push.z * scale;
@@ -1013,7 +1044,7 @@ u32 CollideRigidBodies(ObjectRigidBody* body, const Vector4* sphere, const Vecto
     }
     else if (other->bits.immovable)
     {
-        f32 scale = depth / distance;
+        f32 scale = whole ? 2.0f : depth / distance;
         push.x = push.x * scale;
         push.y = push.y * scale;
         push.z = push.z * scale;
@@ -1022,9 +1053,10 @@ u32 CollideRigidBodies(ObjectRigidBody* body, const Vector4* sphere, const Vecto
     }
     else
     {
-        push.x = push.x * half;
-        push.y = push.y * half;
-        push.z = push.z * half;
+        f32 share = whole ? 1.0f : half;
+        push.x = push.x * share;
+        push.y = push.y * share;
+        push.z = push.z * share;
         ClampLengthToShorter(radius, otherRadius, body, &push);
         MoveInstance(instance, &push);
         push.x = -push.x;
@@ -1033,7 +1065,21 @@ u32 CollideRigidBodies(ObjectRigidBody* body, const Vector4* sphere, const Vecto
         MoveInstance(otherInstance, &push);
     }
 
-    KnockByPush(body, &push);
+    if (whole)
+    {
+        KnockAsRetail(body, &halved,
+                      body->bits.immovable    ? -depth / distance
+                      : other->bits.immovable ? depth / distance
+                                              : -half,
+                      body->bits.immovable    ? otherRadius
+                      : other->bits.immovable ? radius
+                                              : __builtin_fminf(radius, otherRadius));
+    }
+    else
+    {
+        KnockByPush(body, &push);
+    }
+
     TellSurfaces(body, instance, other, otherInstance);
     return 1;
 }
@@ -1066,6 +1112,14 @@ u32 CollideUprightBodies(ObjectRigidBody* body, const Vector4* sphere, const Vec
     push.y = 0.0f;
     push.z = push.z - otherSphere->z;
     f32 distance = Kept(__builtin_sqrtf(push.x * push.x + push.z * push.z));
+#ifdef TWIN_NATIVE
+    // (One right over the other: retail divides by 0 and both are moved nowhere there is)
+    if (distance == 0.0f && NativeFixes::RetailFixes())
+    {
+        distance = 0.001f;
+        push.x = distance;
+    }
+#endif
     f32 depth = across + otherAcross - distance;
     if (!(0.0f < depth))
     {
@@ -1076,9 +1130,11 @@ u32 CollideUprightBodies(ObjectRigidBody* body, const Vector4* sphere, const Vec
     push.x = push.x * half;
     push.z = push.z * half;
     // Retail bug: as with spheres, the halved push is scaled again
+    const bool whole = BodiesPartWhole();
+    const Vector4 halved = push;
     if (body->bits.immovable)
     {
-        f32 scale = -depth / distance;
+        f32 scale = whole ? -2.0f : -depth / distance;
         push.z = push.z * scale;
         push.x = push.x * scale;
         ClampLength(otherRadius, body, &push);
@@ -1086,7 +1142,7 @@ u32 CollideUprightBodies(ObjectRigidBody* body, const Vector4* sphere, const Vec
     }
     else if (other->bits.immovable)
     {
-        f32 scale = depth / distance;
+        f32 scale = whole ? 2.0f : depth / distance;
         push.y = 0.0f;
         push.z = push.z * scale;
         push.x = push.x * scale;
@@ -1095,8 +1151,9 @@ u32 CollideUprightBodies(ObjectRigidBody* body, const Vector4* sphere, const Vec
     }
     else
     {
-        push.z = push.z * half;
-        push.x = push.x * half;
+        f32 share = whole ? 1.0f : half;
+        push.z = push.z * share;
+        push.x = push.x * share;
         push.y = 0.0f;
         ClampLengthToShorter(radius, otherRadius, body, &push);
         MoveInstance(instance, &push);
@@ -1106,7 +1163,21 @@ u32 CollideUprightBodies(ObjectRigidBody* body, const Vector4* sphere, const Vec
         MoveInstance(otherInstance, &push);
     }
 
-    KnockByPush(body, &push);
+    if (whole)
+    {
+        KnockAsRetail(body, &halved,
+                      body->bits.immovable    ? -depth / distance
+                      : other->bits.immovable ? depth / distance
+                                              : -half,
+                      body->bits.immovable    ? otherRadius
+                      : other->bits.immovable ? radius
+                                              : __builtin_fminf(radius, otherRadius));
+    }
+    else
+    {
+        KnockByPush(body, &push);
+    }
+
     TellSurfaces(body, instance, other, otherInstance);
     return 1;
 }

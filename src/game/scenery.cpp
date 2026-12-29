@@ -17,6 +17,9 @@
 #include "platform/graphics.h"
 #include "retail/libc.h"
 #include "gcc2.h"
+#ifdef TWIN_NATIVE
+#include "dive.h"
+#endif
 
 EABI_EXPORT(FUN_001e9e90, &SceneryMeshes::SetBox);
 
@@ -1684,6 +1687,10 @@ void SceneryMeshes::Read(Stream* stream)
     u32 size = count * sizeof(Matrix4x4);
     matrices = static_cast<Matrix4x4*>(MemoryAllocateAligned(GetHeapManager(), size, CacheLineSize));
     stream->Read(matrices, size, 1);
+#ifdef TWIN_NATIVE
+    // (The beach's trees where the cave's mouth is: dive.cpp)
+    NativeDive::ClearsMouth(matrices, meshCount + lodCount);
+#endif
 }
 
 void SceneryMeshes::ReadItems(Stream* stream)

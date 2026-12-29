@@ -147,6 +147,26 @@ The C++ keeps every one of these as retail has it, with a comment where it happe
   - Cmd131 MagnetPullToFocus: verified at 0x245CF4-0x245D04. It calls through the vtable of an unchecked GetGameNode result,
     which crashes if an attached focus's parent has no object node (1 retail use).
 
+### Bosses
+
+Found in the levels' scripts and objects (PAL), fixed by the Android port's "bug fixes" option.
+
+- **C, reached:** Mecha-Bandicoot's charged shot, COM_CORTEX_CHARGED_SHOT_DEFAULT (script 3563, state 5).
+  - Bug: its packet (an air chase at the player's place when fired, not followed) is the only one of its kind without the arrival
+    distance (RandRange), so ChaseArrived never says it's there.
+  - Effect: when the player jumps away from where it was fired at it hangs there for ever; any number of them can be gathered
+    and spun back.
+- **C, reached:** the walrus chase's wall, WALRUS_DEATH_WALL (gpa10, object 861).
+  - Bug: its state is solid to slides only: spins, slams and throws go through it, and none of its hulls' contacts are told.
+  - Effect: spinning past the walrus is safe.
+- **C, reached:** Henchmania's ice, ICE_FLOE_CHUNK (gpa12, object 738).
+  - Bug: it has a behaviour for a touch and none for a spin, and a spinning character's touch is a spin's.
+  - Effect: landed on in a spin, the ice doesn't fall.
+- **C, reached:** COM_N_TROPY_PHASE_1 (script 4539, states 1 and 2) plays animation slot 0, which his object leaves empty.
+  - Effect: the T-pose as he comes in and gets up.
+- **C, reached:** ClawController::Leap never tells the graple it's back (Pull does for a hook).
+  - Effect: Nina's hand stays shown on the gargoyles she leapt from.
+
 ### Characters
 
 - **P:** FUN_00178290 clears flag 0x80000 on characters 0-3 and 5 but skips character 4. Possibly intended.

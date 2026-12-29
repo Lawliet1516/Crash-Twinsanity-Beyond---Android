@@ -16,6 +16,10 @@
 #include "game/shapes.h"
 #include "game/widgeteffects.h"
 
+#ifdef TWIN_NATIVE
+#include "ui/woodmenus.h"
+#endif
+
 extern "C"
 {
     extern const GccVTableEntry g_PadInstanceMoverVTable[] RETAIL(D_00302858);
@@ -631,7 +635,12 @@ void SpriteWidget::Update(TimeClock* clock)
 
 void SpriteWidget::Draw(Renderer* renderer)
 {
-    if (flags.invisible == 0 && State() >= StateAppearing)
+#ifdef TWIN_NATIVE
+    const bool drawn = flags.invisible == 0 && State() >= StateAppearing && !NativeUi::WoodLogo(this);
+#else
+    const bool drawn = flags.invisible == 0 && State() >= StateAppearing;
+#endif
+    if (drawn)
     {
         u32 layer = flags.layer;
         u32 drawColour = colour;
@@ -913,7 +922,12 @@ void StringLabel::Destroy(u32 destroyFlags)
 
 void StringLabel::Draw(Renderer* renderer)
 {
-    if (flags.invisible == 0 && State() >= StateAppearing)
+#ifdef TWIN_NATIVE
+    const bool drawn = flags.invisible == 0 && State() >= StateAppearing && !NativeUi::WoodText(this, text.string);
+#else
+    const bool drawn = flags.invisible == 0 && State() >= StateAppearing;
+#endif
+    if (drawn)
     {
         u32 drawColour = colour;
         Vector2 at;
@@ -1010,7 +1024,12 @@ void Label::Destroy(u32 destroyFlags)
 
 void Label::Draw(Renderer* renderer)
 {
-    if (flags.invisible == 0 && State() >= StateAppearing)
+#ifdef TWIN_NATIVE
+    const bool drawn = flags.invisible == 0 && State() >= StateAppearing && !NativeUi::WoodText(this, GameText(text));
+#else
+    const bool drawn = flags.invisible == 0 && State() >= StateAppearing;
+#endif
+    if (drawn)
     {
         const char* string = GameText(text);
         u32 drawColour = colour;
@@ -1483,7 +1502,12 @@ void RingWidget::Update(TimeClock* clock)
 
 void RingWidget::Draw(Renderer* renderer)
 {
-    if (flags.invisible == 0 && State() >= StateAppearing)
+#ifdef TWIN_NATIVE
+    const bool drawn = flags.invisible == 0 && State() >= StateAppearing && !NativeUi::WoodHides(this);
+#else
+    const bool drawn = flags.invisible == 0 && State() >= StateAppearing;
+#endif
+    if (drawn)
     {
         u32 layer = flags.layer;
         bool shadow = HasShadow(this);

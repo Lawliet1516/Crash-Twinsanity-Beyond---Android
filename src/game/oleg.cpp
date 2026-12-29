@@ -26,6 +26,10 @@
 #include "ui/nativeui.h"
 #endif
 
+#ifdef TWIN_NATIVE
+#include "ui/woodmenus.h"
+#endif
+
 namespace
 {
 // Memory for an object of a type
@@ -1665,8 +1669,14 @@ void OLEG::Reset()
 
 void OLEG::Draw(Renderer* renderer)
 {
+#ifdef TWIN_NATIVE
+    NativeUi::WoodBegin();
+#endif
     WidgetController::Draw(renderer);
     TextLineDraw(&textLine, renderer);
+#ifdef TWIN_NATIVE
+    NativeUi::WoodEnd();
+#endif
 }
 
 void OLEG::PlayPickupEffect(u32 screen)
@@ -2357,6 +2367,24 @@ void SaveSlotWidget::Draw(Renderer* renderer)
     FitPlace(0, &at);
     FitSize(0, &size);
 #ifdef TWIN_NATIVE
+    // On wood (woodmenus.h): the level's name, the share done and the time played
+    if (NativeUi::WoodMenus())
+    {
+        NativeUi::WoodRow row = {page, item, GameText(EmptySlotText), {}, IsSelected(0) != 0, item->IsShownTo(0) != 0, true};
+        if (summary->folder.HasSave())
+        {
+            const s32 played = static_cast<s32>(static_cast<f32>(summary->time) * g_SecondsPerClockUnit * MinutesPerSecond);
+            char text[48];
+            __builtin_snprintf(text, sizeof(text), "%d%%  %d:%02d", static_cast<int>(summary->progress.done), played / 60, played % 60);
+            row.text = GameText(SlotLevelNameTexts + g_AreaLevels[summary->progress.area]);
+            row.right = text;
+        }
+
+        NativeUi::WoodAdd(row);
+        Widget::Draw(renderer);
+        return;
+    }
+
     // The slot's oval for the mouse (hover selects it, a click picks it): its panel's radii around where it's drawn
     NativeUi::RecordMenuRect(page, item, at.x - 0.2f * size.x, at.y - 0.075f * size.y, at.x + 0.2f * size.x,
                              at.y + 0.075f * size.y);

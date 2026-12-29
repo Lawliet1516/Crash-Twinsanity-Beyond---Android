@@ -13,6 +13,10 @@
 #include "game/reference.h"
 #include "retail/libc.h"
 
+#ifdef TWIN_NATIVE
+#include "fixes.h"
+#endif
+
 #include <cstddef>
 #include <cstdint>
 
@@ -641,6 +645,14 @@ void ClawController::Leap(TimeClock* clock, s32* next)
         if (TimeIsUp(this, clock))
         {
             *next = StateReady;
+#ifdef TWIN_NATIVE
+            // Retail bug: the graple is never told it's back after a leap (as Pull tells it on a hook), so its hand stays shown on
+            // what she grabbed until the next grab
+            if (NativeFixes::RetailFixes())
+            {
+                TellGraple(this, GrapleBack);
+            }
+#endif
             lock.Drop();
         }
 

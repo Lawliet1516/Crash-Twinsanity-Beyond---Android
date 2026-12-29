@@ -26,9 +26,18 @@ u32 g_Frames = 0;
 constexpr double CountSeconds = 0.5;
 // Reference pixels: the margin from the window's corner, the text's size, the box's padding across and its height
 constexpr f32 Margin = 6.0f;
+#ifdef __ANDROID__
+// A phone's screen: large enough to read, and away from the corner, which is rounded and under the shoulder buttons: at the top,
+// right of the settings button in the middle
+constexpr f32 TextSize = 32.0f;
+constexpr f32 Padding = 12.0f;
+constexpr f32 BoxHeight = 40.0f;
+constexpr f32 FromMiddle = 0.04f;
+#else
 constexpr f32 TextSize = 16.0f;
 constexpr f32 Padding = 7.0f;
 constexpr f32 BoxHeight = 20.0f;
+#endif
 }
 
 void SetFpsCounterShown(bool shown)
@@ -87,6 +96,9 @@ void AddFpsCounter(std::vector<OverlayFrame::Command>* commands, int pixelWidth,
     {
         left += std::max(0.0f, (static_cast<f32>(pixelWidth) - static_cast<f32>(pixelHeight) * 16.0f / 9.0f) * 0.5f) / scale;
     }
+#ifdef __ANDROID__
+    left = -offsetX / scale + static_cast<f32>(pixelWidth) * (0.5f + FromMiddle) / scale;
+#endif
     TextStyle style;
     style.font = OverlayFont::BodyBold;
     style.size = TextSize;

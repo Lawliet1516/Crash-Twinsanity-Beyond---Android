@@ -1,3 +1,4 @@
+#include "water.h"
 #include "renderdistance.h"
 #include "renderer.h"
 
@@ -291,6 +292,7 @@ void ModelRead(RigidModelData* model, Stream* stream)
         stream->ReadS32(reinterpret_cast<s32*>(&model->vertexCounts[index]));
         stream->ReadS32(reinterpret_cast<s32*>(&model->sizes[index]));
         ReadPacket(stream, &model->subModels[index], model->sizes[index]);
+        NativeWater::ModelRead(model->header.id, static_cast<u8*>(DiskLoadedMemory(GetDiskManager(), &model->subModels[index])), model->sizes[index]);
         stream->ReadS32(reinterpret_cast<s32*>(&model->extraSizes[index]));
         if (model->extraSizes[index] != 0)
         {

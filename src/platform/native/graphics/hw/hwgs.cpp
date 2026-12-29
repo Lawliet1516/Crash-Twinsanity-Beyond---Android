@@ -1208,6 +1208,8 @@ struct GpuTexture
     // Shown from the content cache: good while every page is older than this and no target holds a newer copy (0: not)
     u32 contentEpoch = 0;
     std::vector<u16> pageList;
+    // The picture it was last asked for in
+    u32 usedPicture = 0;
 };
 
 // A texture's content decoded once (the game streams its textures through the same places of GS memory every frame): by the
@@ -1216,6 +1218,7 @@ struct ContentTexture
 {
     u32 id = 0;
     u32 replacement = 0;
+    size_t bytes = 0;
 };
 
 // A program of the renderer's own passes, made at once (one that fails stops the program: the sources are ours)
@@ -1492,6 +1495,12 @@ private:
     u64 ContentHash(const Gs::Gs::DrawState& state);
     u32 MakeLevels(const Gs::Gs::DrawState& state);
     std::unordered_map<u64, ContentTexture> contents_;
+    // Their size on the card, the pictures shown, and the last one the contents were looked through in
+    size_t contentBytes_ = 0;
+    u32 picture_ = 0;
+    u32 contentsChecked_ = 0;
+    void DropOldContents();
+    void MakeOwn(GpuTexture& t);
     void SyncMem(const Gs::PageSet& pages);
     void SyncCpu(const Gs::PageSet& pages);
     void MemFromTarget(Target* target, const Gs::PageSet& pages);
@@ -1513,6 +1522,7 @@ private:
         u32 fbo = 0;
         u32 width = 0;
         u32 height = 0;
+        void* native = nullptr;
     };
     ShownCopy shownCopies_[3];
 };
@@ -1574,7 +1584,8 @@ bool HwGs::Init()
     // the window's code then shows the picture read back)
     if (RendererOnVulkan())
     {
-        backend_.reset(Hw::StartVulkanBackend());
+        // (On a phone the API's calls go to a thread of their own: threaded.cpp)
+        backend_.reset(Hw::ThreadsVulkan() ? Hw::StartThreadedBackend(Hw::StartVulkanBackend(), false) : Hw::StartVulkanBackend());
         if (backend_ == nullptr)
         {
             std::fprintf(stderr, "graphics: no Vulkan: OpenGL draws\n");
@@ -2402,12 +2413,18 @@ u32 HwGs::DecodeOnGpu(const Gs::Gs::DrawState& state, s32 left, s32 top, s32 rig
                 Gpu& gpu = gpu_;
                 for (auto& e : gpuTextures_)
                 {
-                    gpu.DeleteTextures(1, &e.second.id);
+                    if (e.second.id != 0)
+                    {
+                        gpu.DeleteTextures(1, &e.second.id);
+                    }
                 }
 
+                // (The previous draw's texture was one of them)
+                last_.valid = false;
                 gpuTextures_.clear();
             }
 
+            DropOldContents();
             entry = &gpuTextures_[key];
             lastTextureKey_ = key;
             lastTexture_ = entry;
@@ -2417,12 +2434,10 @@ u32 HwGs::DecodeOnGpu(const Gs::Gs::DrawState& state, s32 left, s32 top, s32 rig
         lastTextureClut_ = gs_.clutVersion();
     }
 
-    Gpu& gpu = gpu_;
     GpuTexture& t = *entry;
-    if (t.id == 0)
+    t.usedPicture = picture_;
+    if (t.levelCount == 0)
     {
-        gpu.GenTextures(1, &t.id);
-        gpu.BindTexture(t.id);
         t.levelCount = state.levelCount;
         for (u32 i = 0; i < state.levelCount; i++)
         {
@@ -2444,11 +2459,8 @@ u32 HwGs::DecodeOnGpu(const Gs::Gs::DrawState& state, s32 left, s32 top, s32 rig
                 }
             }
 
-            gpu.TexImage(static_cast<s32>(i), FormatRgba8, static_cast<s32>(lv.width), static_cast<s32>(lv.height), nullptr);
         }
 
-        gpu.TexParameter(ParamBaseLevel, 0);
-        gpu.TexParameter(ParamMaxLevel, static_cast<s32>(state.levelCount - 1));
         for (u32 page = 0; page < Gs::PageCount; page++)
         {
             if (t.pages.test(page))
@@ -2594,6 +2606,12 @@ u32 HwGs::DecodeOnGpu(const Gs::Gs::DrawState& state, s32 left, s32 top, s32 rig
             Flush();
             SyncMem(t.pages);
             c.id = MakeLevels(state);
+            for (u32 i = 0; i < t.levelCount; i++)
+            {
+                c.bytes += static_cast<size_t>(t.levels[i].width) * t.levels[i].height * 4;
+            }
+
+            contentBytes_ += c.bytes;
             Rect all[7];
             for (u32 i = 0; i < t.levelCount; i++)
             {
@@ -2636,6 +2654,7 @@ u32 HwGs::DecodeOnGpu(const Gs::Gs::DrawState& state, s32 left, s32 top, s32 rig
         // The pages current in memory's copy, then the stale tiles' rectangles decoded from it into the texture's own
         Flush();
         SyncMem(needed);
+        MakeOwn(t);
         DecodePasses(state, t.id, stale, t.levelCount);
         const u32 decodeEpoch = ++epoch_;
         for (u32 i = 0; i < t.levelCount; i++)
@@ -2733,7 +2752,7 @@ void HwGs::TellCardFormats()
 
     cardFormatsTold_ = true;
     u32 bits = 0;
-    for (u32 format : {FormatBc1, FormatBc2, FormatBc3, FormatBc7})
+    for (u32 format : {FormatBc1, FormatBc2, FormatBc3, FormatBc7, FormatAstc4})
     {
         if (gpu_.backend().SamplesFormat(format))
         {
@@ -2742,8 +2761,9 @@ void HwGs::TellCardFormats()
     }
 
     NativeGraphics::ReplacementsCardFormats(bits);
-    Native::Log("texture pack: the graphics card reads its DDS files as they are: BC1 to BC3 %s, BC7 %s",
-                (bits & (1u << FormatBc1)) != 0 ? "yes" : "no (decoded)", (bits & (1u << FormatBc7)) != 0 ? "yes" : "no (left out)");
+    Native::Log("texture pack: the graphics card reads its DDS files as they are: BC1 to BC3 %s, BC7 %s, ASTC %s",
+                (bits & (1u << FormatBc1)) != 0 ? "yes" : "no (decoded)", (bits & (1u << FormatBc7)) != 0 ? "yes" : "no (left out)",
+                (bits & (1u << FormatAstc4)) != 0 ? "yes" : "no (left out)");
 }
 
 // THE LIST 25a: a pack's image made a texture once (its key's), its bytes let go after (the card keeps them): 0 when the key has none
@@ -2801,14 +2821,104 @@ u32 HwGs::MakeLevels(const Gs::Gs::DrawState& state)
     u32 id = 0;
     gpu.GenTextures(1, &id);
     gpu.BindTexture(id);
-    for (u32 i = 0; i < state.levelCount; i++)
-    {
-        gpu.TexImage(static_cast<s32>(i), FormatRgba8, static_cast<s32>(state.levels[i].width), static_cast<s32>(state.levels[i].height), nullptr);
-    }
-
+    // (Its levels said first: Vulkan's texture is made with them, and with every level its size has when they aren't)
     gpu.TexParameter(ParamBaseLevel, 0);
     gpu.TexParameter(ParamMaxLevel, static_cast<s32>(state.levelCount - 1));
+    for (u32 i = 0; i < state.levelCount; i++)
+    {
+        gpu.TexImageDrawnOver(static_cast<s32>(i), FormatRgba8, static_cast<s32>(state.levels[i].width), static_cast<s32>(state.levels[i].height));
+    }
+
     return id;
+}
+
+// A texture's own copy made when something's first decoded into it: most are only ever shown from the contents' (each CLUT the game
+// sends is another key, and a texture made for it that nothing drew into)
+void HwGs::MakeOwn(GpuTexture& t)
+{
+    if (t.id != 0)
+    {
+        return;
+    }
+
+    Gpu& gpu = gpu_;
+    gpu.GenTextures(1, &t.id);
+    gpu.BindTexture(t.id);
+    gpu.TexParameter(ParamBaseLevel, 0);
+    gpu.TexParameter(ParamMaxLevel, static_cast<s32>(t.levelCount - 1));
+    for (u32 i = 0; i < t.levelCount; i++)
+    {
+        gpu.TexImage(static_cast<s32>(i), FormatRgba8, static_cast<s32>(t.levels[i].width), static_cast<s32>(t.levels[i].height), nullptr);
+    }
+}
+
+// The contents were kept for ever: every area's textures stayed on the card. Past a size, those nothing has asked for in the last
+// few seconds go, a few at a time (what asks for one again decodes it again)
+void HwGs::DropOldContents()
+{
+#ifdef __ANDROID__
+    constexpr size_t Most = 96u << 20;
+#else
+    constexpr size_t Most = 512u << 20;
+#endif
+    constexpr u32 Between = 30;
+    constexpr u32 Unused = 600;
+    constexpr u32 AtOnce = 24;
+    if (contentBytes_ <= Most || picture_ - contentsChecked_ < Between)
+    {
+        return;
+    }
+
+    contentsChecked_ = picture_;
+    std::unordered_map<u32, u32> used;
+    for (const auto& e : gpuTextures_)
+    {
+        if (e.second.contentEpoch != 0)
+        {
+            u32& last = used[e.second.shown];
+            last = std::max(last, e.second.usedPicture);
+        }
+    }
+
+    auto old = [&](u32 id) {
+        const auto found = id != 0 ? used.find(id) : used.end();
+        return found == used.end() || picture_ - found->second > Unused;
+    };
+    std::vector<u32> dropped;
+    for (auto at = contents_.begin(); at != contents_.end() && dropped.size() < AtOnce;)
+    {
+        if (at->second.id != 0 && old(at->second.id) && (at->second.replacement == 0 || old(at->second.replacement)))
+        {
+            dropped.push_back(at->second.id);
+            contentBytes_ -= at->second.bytes;
+            at = contents_.erase(at);
+        }
+        else
+        {
+            ++at;
+        }
+    }
+
+    if (dropped.empty())
+    {
+        return;
+    }
+
+    Flush();
+    last_.valid = false;
+    lastTexture_ = nullptr;
+    for (auto& e : gpuTextures_)
+    {
+        GpuTexture& t = e.second;
+        if (t.contentEpoch != 0 && std::find(dropped.begin(), dropped.end(), t.shown) != dropped.end())
+        {
+            t.shown = 0;
+            t.contentEpoch = 0;
+            t.complete = false;
+        }
+    }
+
+    gpu_.DeleteTextures(static_cast<s32>(dropped.size()), dropped.data());
 }
 
 u64 HwGs::ContentHash(const Gs::Gs::DrawState& state)
@@ -4847,13 +4957,13 @@ bool HwGs::DrawOne(Gs::Gs::DrawState& state, const Gs::Vertex* vertexes, u32 cou
                 }
 
                 gpu.BindTexture(cached.id);
+                gpu.TexParameter(ParamBaseLevel, 0);
+                gpu.TexParameter(ParamMaxLevel, static_cast<s32>(levels - 1));
                 for (u32 i = 0; i < levels; i++)
                 {
                     gpu.TexImage(static_cast<s32>(i), FormatRgba8, static_cast<s32>(state.levels[i].width), static_cast<s32>(state.levels[i].height), nullptr);
                 }
 
-                gpu.TexParameter(ParamBaseLevel, 0);
-                gpu.TexParameter(ParamMaxLevel, static_cast<s32>(levels - 1));
                 cached.width = level.width;
                 cached.height = level.height;
                 cached.levels = levels;
@@ -6283,6 +6393,7 @@ bool HwGs::ReadDisplay(Gs::DisplayImage& image)
 
 bool HwGs::CopyDisplay(u32 slot, void* drawn, NativeGraphics::ShownTexture* shown)
 {
+    picture_++;
     NativeGraphics::DisplayTexture display;
     Target* target = nullptr;
     Rect rect;
@@ -6325,6 +6436,10 @@ bool HwGs::CopyDisplay(u32 slot, void* drawn, NativeGraphics::ShownTexture* show
         gpu.AttachColour(copy.texture);
         copy.width = display.width;
         copy.height = display.height;
+        // (Its API's object once the list is played: made by then; asked only when the texture is, as a backend's own thread
+        // makes the asking wait)
+        gpu.Submit();
+        copy.native = gpu.backend().NativeTexture(copy.texture);
     }
 
     // The picture's rectangle of its target (or the circuits merged), rows as they are: the copy's first row is the top one
@@ -6336,9 +6451,10 @@ bool HwGs::CopyDisplay(u32 slot, void* drawn, NativeGraphics::ShownTexture* show
     shown->texture = copy.texture;
     shown->width = display.width;
     shown->height = display.height;
-    shown->fence = gpu.Fence();
-    // (Its API's object once the list is played: made by then)
-    shown->native = gpu.backend().NativeTexture(copy.texture);
+    gpu.Submit();
+    shown->ticket = gpu.backend().SubmitLater();
+    shown->fence = shown->ticket != 0 ? nullptr : gpu.Fence();
+    shown->native = copy.native;
     return true;
 }
 }
@@ -6442,6 +6558,14 @@ bool HardwareDisplayTexture(DisplayTexture* display)
 bool HardwareReadDisplay(Gs::DisplayImage& image)
 {
     return g_Hw != nullptr && g_Hw->ReadDisplay(image);
+}
+
+void HardwareWaitSubmitted(u64 ticket)
+{
+    if (g_Hw != nullptr && ticket != 0)
+    {
+        g_Hw->gpu().backend().WaitSubmitted(ticket);
+    }
 }
 
 bool HardwareCopyDisplay(u32 slot, void* drawnFence, ShownTexture* shown)

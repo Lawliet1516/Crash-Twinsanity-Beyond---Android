@@ -607,6 +607,8 @@ enum Option : u32
     // The renderer's kind (THE LIST 74, graphics/fastrenderer.h): accurate 0 (the default), fast 1 (experimental: the kinds of
     // drawing it has drawn without the GS's emulation); $TWIN_FAST_RENDERER over it
     OptionFastRenderer,
+    // The menus as planks on a signpost (woodmenus.h), where its pieces are ($TWIN_WOOD_MENUS)
+    OptionWoodMenus,
     OptionCount,
 };
 

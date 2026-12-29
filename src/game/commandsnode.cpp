@@ -39,6 +39,10 @@ extern "C"
         RETAIL(FUN_0010c570);
 }
 
+#ifdef TWIN_NATIVE
+#include "titlevoice.h"
+#endif
+
 namespace
 {
 ObjectNode* NodeOf(BehaviourRunner* runner)
@@ -1338,6 +1342,13 @@ void DoAnimationCommand::ExecuteOn(GameNode* node)
             }
 
             Play(properties, animation, animator);
+#ifdef TWIN_NATIVE
+            // (The title's logo coming in: the voice with it)
+            if (animation != nullptr && (animationId & ResourceIndexMask) == Native::TitleLogoEntrance)
+            {
+                Native::PlayTitleVoice();
+            }
+#endif
         }
     }
 

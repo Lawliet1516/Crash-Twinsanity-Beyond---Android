@@ -517,6 +517,18 @@ void CharacterAgent::Touched(InstanceContext* other, const Vector4* normal)
                     static_cast<double>(place->position.z), static_cast<double>(normal->y));
     }
 #endif
+#ifdef TWIN_NATIVE
+    // (What only a touch works, with the bug fixes on: fixes.h)
+    if ((kind == AttackSpin || kind == AttackLandOnSpinning) && NativeFixes::SpinTouches(other))
+    {
+        QueueAttack(other, AttackWalkInto, instance, kinds);
+    }
+    else if (kind != AttackWalkInto && NativeFixes::StopsEveryAttack(other))
+    {
+        kind = AttackWalkInto;
+    }
+
+#endif
     if (kind == AttackLandOnSpinning)
     {
         QueueAttack(other, AttackLandOn, instance, kinds);

@@ -46,6 +46,7 @@
 #include "cutsceneskip.h"
 #include "gameoptions.h"
 #include "native.h"
+#include "ui/menuheads.h"
 #include "ui/nativeui.h"
 #endif
 
@@ -477,6 +478,9 @@ u32 GameController::Starting(TimeClock*)
     StringConstruct(&icons, IconsFile);
     MemoryStream stream;
     MemoryStream::ConstructFromFile(&stream, icons.string, false);
+#ifdef TWIN_NATIVE
+    NativeUi::ReadMenuHeads(stream.begin, stream.size);
+#endif
     for (u32 icon = OLEG::SpriteIcons; icon < OLEG::SpriteCount; icon++)
     {
         Sprite& sprite = oleg.sprites[icon];

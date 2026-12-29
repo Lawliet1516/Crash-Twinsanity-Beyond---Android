@@ -18,6 +18,9 @@
 #include "platform/math.h"
 
 #include <cstdint>
+#ifdef TWIN_NATIVE
+#include "dive.h"
+#endif
 
 EABI_EXPORT(ScaleJoint, ScaleJoint);
 EABI_EXPORT(TranslateJoint, TranslateJoint);
@@ -335,14 +338,26 @@ void TransformJoints(JointAnimation* joint, AnimationChain* chain, JointAnimatio
     ClearJointAnimator(&animator);
     DoAnimation(1.0f, &animator, chain);
     Matrix4x4 matrix;
+#ifdef TWIN_NATIVE
+    // (Swimming, his joints are the dive's: nothing else poses them)
+    const bool dives = NativeDive::Poses();
+    for (JointCallback* callback = dives ? nullptr : joint->callbacks; callback != nullptr; callback = callback->next)
+#else
     for (JointCallback* callback = joint->callbacks; callback != nullptr; callback = callback->next)
+#endif
     {
         void* object = callback->object;
         CallVirtual<void>(object, *static_cast<const GccVTableEntry* const*>(object), JointHook::PoseJointSlot, &animator,
                           &matrix);
     }
 
+#ifdef TWIN_NATIVE
+    NativeDive::PoseJoint(&animator);
+#endif
     CreateJointTransform(&animator, parent, 1, &matrix);
+#ifdef TWIN_NATIVE
+    NativeDive::JointMade(joint->joint->index, &matrix);
+#endif
     joint->transform = matrix;
     Matrix4x4* written = matrices->end;
     *written = joint->transform;
@@ -515,7 +530,13 @@ void FacialAnimation(OgiAnimator* animator, BlendShapeWeights* weights)
 
 void ProcessAnimationData(OgiAnimator* animator, JointMatrices* matrices, BlendShapeWeights* weights)
 {
+#ifdef TWIN_NATIVE
+    NativeDive::BeginPose(animator);
+#endif
     TransformJoints(animator->root, nullptr, nullptr, matrices);
+#ifdef TWIN_NATIVE
+    NativeDive::EndPose();
+#endif
     FacialAnimation(animator, weights);
 }
 

@@ -37,6 +37,12 @@ final class GameSettings {
         app = read(new File(folder, "beyond.txt"));
         options = read(new File(folder, "options.txt"));
         resolution = read(new File(folder, "resolution.txt"));
+        // As correções vêm ligadas no Android: uma vez só, para respeitar quem as desligar depois
+        if (live == null && !app.containsKey("app.fixes")) {
+            app.put("app.fixes", "1");
+            options.put("retail_fixes", "1");
+            save();
+        }
     }
 
     static File folder(Context context) {
@@ -139,6 +145,16 @@ final class GameSettings {
         StringBuilder env = new StringBuilder();
         if (get("app.beyond", 1) != 0) {
             env.append("TWIN_BEYOND_TITLE=").append(new File(context.getExternalFilesDir(null), "beyond.bin")).append(';');
+        }
+        if (get("app.dive", 1) != 0) {
+            env.append("TWIN_DIVE=").append(new File(context.getExternalFilesDir(null), "mergulho.bin")).append(';');
+        }
+        if (get("app.porto", 1) != 0) {
+            env.append("TWIN_PORTO=").append(new File(context.getExternalFilesDir(null), "porto.bin")).append(';');
+        }
+        File voice = new File(context.getExternalFilesDir(null), "voz.wav");
+        if (get("app.voice", 1) != 0) {
+            env.append("TWIN_TITLE_VOICE=").append(voice).append(';');
         }
         int limit = LIMITS[Math.min(get("app.limit", 0), LIMITS.length - 1)];
         if (limit != 0) {

@@ -7,6 +7,7 @@
 #include "ui/overlayinternal.h"
 #include "ui/nativeui.h"
 
+#include "dive.h"
 #include "graphics/display.h"
 #include "graphics/hw/gpu.h"
 #include "graphics/presenter.h"
@@ -159,7 +160,7 @@ void main()
     else if (mode == 3)
     {
         vec4 t = texture(atlas, texel);
-        colour = vec4(t.rgb, t.a * tint.a);
+        colour = vec4(t.rgb * tint.rgb, t.a * tint.a);
     }
     else if (mode == 5)
     {
@@ -255,6 +256,7 @@ struct Renderer
     bool imagesTried[static_cast<u32>(OverlayImage::Count)] = {};
     std::map<std::pair<u32, s32>, Atlas> atlases;
     std::map<std::string, s32> uniforms;
+    std::map<std::string, u32> sprites;
     f32 width = 0.0f;
     f32 height = 0.0f;
     f32 scale = 1.0f;
@@ -591,6 +593,132 @@ void DrawImage(Renderer& r, const OverlayFrame::Command& command)
     DrawQuads(r, quad);
 }
 
+// A sprite: its picture turned about its middle, and those after it of the same picture as strong, all in one drawing (NEXT: the
+// first that isn't)
+void DrawSprites(Renderer& r, const std::vector<OverlayFrame::Command>& commands, size_t* next)
+{
+    const OverlayFrame::Command& command = commands[*next];
+    const size_t first = (*next)++;
+    if (command.art == nullptr || command.art->pixels.empty())
+    {
+        return;
+    }
+
+    while (*next < commands.size() && commands[*next].kind == CommandKind::Sprite && commands[*next].art == command.art &&
+           commands[*next].light == command.light && commands[*next].alpha == command.alpha)
+    {
+        (*next)++;
+    }
+
+    Hw::Gpu& gpu = *r.gpu;
+    gpu.ActiveTexture(0);
+    u32& texture = r.sprites[command.art->key];
+    if (texture == 0)
+    {
+        texture = MakeTexture(gpu, Hw::FormatRgba8, command.art->width, command.art->height, command.art->pixels.data(), 4);
+    }
+
+    std::vector<Vertex> quads;
+    quads.reserve((*next - first) * 6);
+    for (size_t i = first; i < *next; i++)
+    {
+        const OverlayFrame::Command& sprite = commands[i];
+        const f32 x = r.offsetX + sprite.x * r.scale;
+        const f32 y = r.offsetY + sprite.y * r.scale;
+        const f32 halfWidth = sprite.width * 0.5f * r.scale;
+        const f32 halfHeight = sprite.height * 0.5f * r.scale;
+        const f32 c = std::cos(sprite.angle);
+        const f32 s = std::sin(sprite.angle);
+        auto corner = [&](f32 across, f32 down, f32 u, f32 v) {
+            const f32 dx = across * halfWidth;
+            const f32 dy = down * halfHeight;
+            return Vertex{x + dx * c - dy * s, y + dx * s + dy * c, u, v};
+        };
+        const Vertex topLeft = corner(-1.0f, -1.0f, sprite.u0, sprite.v0);
+        const Vertex topRight = corner(1.0f, -1.0f, sprite.u1, sprite.v0);
+        const Vertex bottomLeft = corner(-1.0f, 1.0f, sprite.u0, sprite.v1);
+        const Vertex bottomRight = corner(1.0f, 1.0f, sprite.u1, sprite.v1);
+        quads.insert(quads.end(), {topLeft, topRight, bottomLeft, topRight, bottomRight, bottomLeft});
+    }
+
+    gpu.Uniform1i(Uniform(r, "mode"), 3);
+    SetColour(r, "tint", {command.light, command.light, command.light, command.alpha});
+    gpu.BindTexture(texture);
+    gpu.Uniform1i(Uniform(r, "atlas"), 0);
+    DrawQuads(r, quads);
+}
+
+// The dive's: the keys Crash has, pictures at the screen's right side that go as they're used, and that a chest is locked
+void AddDiveHud(std::vector<OverlayFrame::Command>* commands, int pixelWidth, int pixelHeight)
+{
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point last = Clock::now();
+    static f32 shown = 0.0f;
+    const Clock::time_point now = Clock::now();
+    const f32 seconds = std::min(std::chrono::duration<f32>(now - last).count(), 0.1f);
+    last = now;
+    const s32 keys = NativeDive::KeysShown();
+    if (keys < 0 || pixelWidth <= 0 || pixelHeight <= 0)
+    {
+        shown = 0.0f;
+        return;
+    }
+
+    // (One comes in, or goes, in a third of a second)
+    const f32 goal = static_cast<f32>(keys);
+    shown = shown < goal ? std::min(goal, shown + seconds * 3.0f) : std::max(goal, shown - seconds * 3.0f);
+    f32 scale;
+    f32 offsetX;
+    f32 offsetY;
+    ReferenceMapping(static_cast<f32>(pixelWidth), static_cast<f32>(pixelHeight), &scale, &offsetX, &offsetY);
+    const f32 right = (static_cast<f32>(pixelWidth) - offsetX) / scale;
+    const SpriteArt art = MenuPiece("chave");
+    for (u32 i = 0; art != nullptr && static_cast<f32>(i) < shown; i++)
+    {
+        const f32 in = std::clamp(shown - static_cast<f32>(i), 0.0f, 1.0f);
+        constexpr f32 Size = 92.0f;
+        constexpr f32 Apart = 62.0f;
+        OverlayFrame::Command picture{};
+        picture.kind = CommandKind::Sprite;
+        picture.art = art;
+        picture.x = right - 74.0f - static_cast<f32>(i) * Apart;
+        picture.y = 236.0f;
+        // (Large as it comes in or goes)
+        picture.width = Size * (1.0f + 0.9f * (1.0f - in));
+        picture.height = picture.width;
+        picture.angle = (1.0f - in) * 1.2f;
+        picture.u1 = 1.0f;
+        picture.v1 = 1.0f;
+        picture.light = 1.0f;
+        picture.alpha = in;
+        commands->push_back(picture);
+    }
+
+    if (NativeDive::LockedShown())
+    {
+        TextStyle style;
+        style.font = OverlayFont::Display;
+        style.size = 46.0f;
+        const std::string words = NativeDive::GuardedShown() ? "DERROTE O GUARDIAO!" : "TRANCADO! ACHE A CHAVE";
+        OverlayFrame::Command line{};
+        line.kind = CommandKind::Text;
+        line.width = OverlayTextWidth(words, style);
+        line.text = GameTextCodepoints(words);
+        // (A dark edge: the words round themselves, then over them)
+        constexpr f32 Edge = 3.0f;
+        const f32 places[][2] = {{-Edge, -Edge}, {Edge, -Edge}, {-Edge, Edge}, {Edge, Edge}, {0.0f, Edge * 1.8f}, {0.0f, 0.0f}};
+        for (const auto& place : places)
+        {
+            const bool face = &place == &places[5];
+            line.x = 640.0f - line.width * 0.5f + place[0];
+            line.y = 560.0f + place[1];
+            style.colour = Hex(face ? 0xffd640 : 0x2a1204);
+            line.textStyle = style;
+            commands->push_back(line);
+        }
+    }
+}
+
 // A frame's commands drawn by a backend's recording on its bound framebuffer, of a size
 void DrawFrame(Renderer& r, Hw::Gpu& gpu, const std::vector<OverlayFrame::Command>& commands, int pixelWidth, int pixelHeight)
 {
@@ -609,8 +737,16 @@ void DrawFrame(Renderer& r, Hw::Gpu& gpu, const std::vector<OverlayFrame::Comman
     gpu.Disable(Hw::CapScissorTest);
     gpu.UseProgram(r.program);
     gpu.Uniform2f(Uniform(r, "viewport"), r.width, r.height);
-    for (const OverlayFrame::Command& command : commands)
+    for (size_t next = 0; next < commands.size();)
     {
+        const OverlayFrame::Command& command = commands[next];
+        if (command.kind == CommandKind::Sprite)
+        {
+            DrawSprites(r, commands, &next);
+            continue;
+        }
+
+        next++;
         switch (command.kind)
         {
         case CommandKind::Backdrop:
@@ -646,6 +782,8 @@ void DrawFrame(Renderer& r, Hw::Gpu& gpu, const std::vector<OverlayFrame::Comman
         case CommandKind::NoClip:
             gpu.Disable(Hw::CapScissorTest);
             break;
+        case CommandKind::Sprite:
+            break;
         }
     }
 
@@ -658,7 +796,25 @@ void OverlayHook(int pixelWidth, int pixelHeight, float pixelScale)
 {
     NoteWindow(pixelWidth, pixelHeight, pixelScale);
     CountShownFrame(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
-    std::vector<OverlayFrame::Command> commands = SubmittedFrame();
+    std::vector<OverlayFrame::Command> commands = WoodFrame();
+    if (const f32 depth = NativeDive::CameraDepth(); depth > 0.0f)
+    {
+        // Under the sea: the water between, darker the deeper
+        const f32 share = std::min(depth / 14.0f, 1.0f);
+        OverlayFrame::Command water{};
+        water.kind = CommandKind::Box;
+        water.x = -2000.0f;
+        water.y = -500.0f;
+        water.width = 5280.0f;
+        water.height = 1720.0f;
+        water.box.fill = {0.02f, 0.46f - 0.16f * share, 0.58f - 0.14f * share, 0.30f + 0.12f * share};
+        water.box.fillBottom = {0.0f, 0.14f, 0.30f - 0.08f * share, 0.42f + 0.16f * share};
+        commands.insert(commands.begin(), water);
+    }
+
+    std::vector<OverlayFrame::Command> over = SubmittedFrame();
+    commands.insert(commands.end(), std::make_move_iterator(over.begin()), std::make_move_iterator(over.end()));
+    AddDiveHud(&commands, pixelWidth, pixelHeight);
     AddFpsCounter(&commands, pixelWidth, pixelHeight);
     DrawFrame(g_Window, NativeGraphicsWindowGpu(), commands, pixelWidth, pixelHeight);
 }

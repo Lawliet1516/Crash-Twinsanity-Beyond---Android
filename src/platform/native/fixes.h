@@ -11,6 +11,7 @@ struct BehaviourRunner;
 struct BehaviourLevel;
 struct TimeClock;
 struct ObjectNodeBase;
+struct InstanceContext;
 
 namespace NativeFixes
 {
@@ -60,4 +61,13 @@ void MaterialRead(u8* data, u32 size);
 // A level's particle emitter read (its chunk's name, its system's name of 16 bytes, changed in place) before its system is looked
 // for: Rockslide Rumble's end's explosions made the purple smoke (#41)
 void ParticleEmitterRead(const char* chunk, char* name);
+
+// The bosses' own (docs/RETAIL_BUGS.md, "Bosses"), each false with the bug fixes off:
+// The walrus chase's wall behind the player (WALRUS_DEATH_WALL), whose state lets a spin, a slam and a throw through it: it stops
+// and hurts whatever the character is doing
+bool StopsEveryAttack(InstanceContext* instance);
+// Henchmania's ice (ICE_FLOE_CHUNK), which sinks when it's touched and has no behaviour for a spin: a spin touches it too
+bool SpinTouches(InstanceContext* instance);
+// How near (squared) a chase with no arrival distance is there: the Mecha-Bandicoot's charged shot's (CORTEX_CHARGED_SHOT), else 0
+f32 ChaseTolerance(InstanceContext* instance);
 }

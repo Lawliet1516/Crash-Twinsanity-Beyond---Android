@@ -29,6 +29,7 @@
 namespace BeyondTitle
 {
 std::vector<std::uint8_t> Patch(const std::vector<std::uint8_t>& beach, const std::vector<std::uint8_t>& model);
+std::vector<std::uint8_t> PatchDive(const std::vector<std::uint8_t>& beach, const std::vector<std::uint8_t>& data);
 }
 
 namespace
@@ -242,10 +243,94 @@ bool SlotEntry(s32 slot, Native::Disc::Entry* entry)
 // card the player's own. A mod's beach wins, and a file that isn't the one expected is left as it is
 constexpr const char* TitleKey = "/LEVELS/EARTH/HUB/BEACH.RM2";
 
+// The port of the pier ($TWIN_PORTO: porto.bin, porto.cpp), put in the pier's RM2 the same way
+void AddPorto(std::vector<Native::Mods::ArchiveFile>* files)
+{
+    constexpr const char* PierKey = "/LEVELS/EARTH/HUB/PIER.RM2";
+    const char* porto = std::getenv("TWIN_PORTO");
+    if (porto == nullptr || porto[0] == '\0' ||
+        std::any_of(files->begin(), files->end(), [&](const Native::Mods::ArchiveFile& file) { return file.key == PierKey; }))
+    {
+        return;
+    }
+
+    auto read = [](const std::filesystem::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        return std::vector<u8>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    Native::Disc::Entry data{};
+    Native::Disc::Entry table{};
+    if (!FindOnImage("CRASH6\\CRASH.BD", &data) || !FindOnImage("CRASH6\\CRASH.BH", &table) || table.size > (16u << 20))
+    {
+        return;
+    }
+
+    std::vector<u8> bytes(table.size);
+    if (Native::Disc::Read(table.offset, bytes.data(), table.size) != table.size)
+    {
+        return;
+    }
+
+    std::string name;
+    for (size_t at = 4; at + 4 <= bytes.size();)
+    {
+        const u32 length = Le32(&bytes[at]);
+        if (length == 0 || length > 0x400 || at + 4 + length + 8 > bytes.size())
+        {
+            break;
+        }
+
+        name.assign(reinterpret_cast<const char*>(&bytes[at + 4]), length);
+        std::string key;
+        PathParts(name.c_str(), &key);
+        const u32 start = Le32(&bytes[at + 4 + length]);
+        const u32 size = Le32(&bytes[at + 8 + length]);
+        at += 4 + length + 8;
+        if (key != PierKey)
+        {
+            continue;
+        }
+
+        std::vector<u8> pier(size <= (64u << 20) && start <= data.size && size <= data.size - start ? size : 0);
+        if (pier.empty() || Native::Disc::Read(data.offset + start, pier.data(), size) != size)
+        {
+            return;
+        }
+
+        const std::vector<u8> made = BeyondTitle::PatchDive(pier, read(porto));
+        if (made.empty())
+        {
+            Native::Log("porto: left out: this disc's pier isn't the one expected");
+            return;
+        }
+
+        const std::filesystem::path folder = std::filesystem::path(Native::SettingsFolder()) / "beyond";
+        const std::filesystem::path file = folder / "pier.rm2";
+        std::error_code error;
+        std::filesystem::create_directories(folder, error);
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(made.data()), static_cast<std::streamsize>(made.size()));
+        out.close();
+        if (!out)
+        {
+            Native::Log("porto: left out: its file couldn't be written");
+            std::filesystem::remove(file, error);
+            return;
+        }
+
+        files->push_back({PierKey, name, file, "BEYOND"});
+        Native::Log("porto: in the pier");
+        return;
+    }
+}
+
 void AddBeyondTitle(std::vector<Native::Mods::ArchiveFile>* files)
 {
-    const char* path = std::getenv("TWIN_BEYOND_TITLE");
-    if (path == nullptr || path[0] == '\0' ||
+    const char* title = std::getenv("TWIN_BEYOND_TITLE");
+    const char* dive = std::getenv("TWIN_DIVE");
+    const bool titled = title != nullptr && title[0] != '\0';
+    const bool dives = dive != nullptr && dive[0] != '\0';
+    if ((!titled && !dives) ||
         std::any_of(files->begin(), files->end(), [](const Native::Mods::ArchiveFile& file) { return file.key == TitleKey; }))
     {
         return;
@@ -288,7 +373,18 @@ void AddBeyondTitle(std::vector<Native::Mods::ArchiveFile>* files)
             std::vector<u8> beach(size <= (64u << 20) && start <= data.size && size <= data.size - start ? size : 0);
             if (!beach.empty() && Native::Disc::Read(data.offset + start, beach.data(), size) == size)
             {
-                made = BeyondTitle::Patch(beach, read(path));
+                if (titled)
+                {
+                    made = BeyondTitle::Patch(beach, read(title));
+                }
+
+                // (And the dive's models, dive.h)
+                if (dives)
+                {
+                    std::vector<u8> with = BeyondTitle::PatchDive(made.empty() ? beach : made, read(dive));
+                    Native::Log(with.empty() ? "dive: left out: this disc's beach isn't the one expected" : "dive: its models in the beach");
+                    made = with.empty() ? std::move(made) : std::move(with);
+                }
             }
 
             break;
@@ -335,6 +431,7 @@ void PlaceArchiveMods()
     g_ArchivePlaced = true;
     std::vector<Native::Mods::ArchiveFile> files = Native::Mods::ArchiveFiles();
     AddBeyondTitle(&files);
+    AddPorto(&files);
     if (files.empty())
     {
         return;

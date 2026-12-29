@@ -11,6 +11,9 @@
 #include "game/physics.h"
 #include "game/place.h"
 #include "game/readers.h"
+#ifdef TWIN_NATIVE
+#include "porto.h"
+#endif
 #include "platform/math.h"
 #include "retail/libc.h"
 
@@ -1745,7 +1748,12 @@ void DestroyCollisionCache(CollisionCache* cache, u32 destroyFlags)
 u32 RefreshCollisionCache(CollisionCache* cache, const Box* box)
 {
     constexpr s32 MostTriangles = 0x400;
+#ifdef TWIN_NATIVE
+    // (Moving ground of the port's near: the cache's copy of it is old)
+    if (BoxInsideBox(box, &cache->box) != 0 && !NativePorto::Stirs(box))
+#else
     if (BoxInsideBox(box, &cache->box) != 0)
+#endif
     {
         return 0;
     }

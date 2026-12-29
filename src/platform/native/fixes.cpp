@@ -6,6 +6,9 @@
 #include "graphics/window.h"
 #include "ui/nativeui.h"
 
+#include "game/instances.h"
+#include "game/objectnode.h"
+#include "game/objects.h"
 #include "game/renderer.h"
 
 #include <cctype>
@@ -221,5 +224,38 @@ void ParticleEmitterRead(const char* chunk, char* name)
         std::memset(name, 0, NameBytes);
         std::strcpy(name, "AIG_FIRE");
     }
+}
+
+namespace
+{
+bool IsObject(InstanceContext* instance, const char* name)
+{
+    if (instance == nullptr || !RetailFixes())
+    {
+        return false;
+    }
+
+    auto* node = static_cast<ObjectNodeBase*>(GetGameNode(&instance->nodes, NodeObject));
+    const GameObject* object = node != nullptr ? node->object : nullptr;
+    return object != nullptr && object->name.string != nullptr && std::strcmp(object->name.string, name) == 0;
+}
+}
+
+bool StopsEveryAttack(InstanceContext* instance)
+{
+    return IsObject(instance, "WALRUS_DEATH_WALL");
+}
+
+bool SpinTouches(InstanceContext* instance)
+{
+    return IsObject(instance, "ICE_FLOE_CHUNK");
+}
+
+// The shot flies at where the player was when it was fired. Every other chase that doesn't follow its target gives how near is
+// there (the packet's RandRange); this one's was left out, so with the player gone from there it never arrived and hung there.
+// Nearer (0.6) than it touches him at, so one that's still there is hit, or spins it back, as before
+f32 ChaseTolerance(InstanceContext* instance)
+{
+    return IsObject(instance, "CORTEX_CHARGED_SHOT") ? 0.36f : 0.0f;
 }
 }

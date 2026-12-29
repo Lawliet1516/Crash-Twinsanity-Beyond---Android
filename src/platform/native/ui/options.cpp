@@ -94,6 +94,7 @@ constexpr OptionInfo Infos[OptionCount] = {
     {OptionGraphicsApi, "graphics_api", 0, 1},
     {OptionLongInvincibility, "long_invincibility", 0, 1},
     {OptionFastRenderer, "fast_renderer", 0, 1},
+    {OptionWoodMenus, "wood_menus", 1, 1},
 };
 
 s32 g_Values[OptionCount];

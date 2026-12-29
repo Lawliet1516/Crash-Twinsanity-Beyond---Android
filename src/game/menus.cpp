@@ -17,6 +17,10 @@
 #include "ui/nativeui.h"
 #endif
 
+#ifdef TWIN_NATIVE
+#include "ui/woodmenus.h"
+#endif
+
 namespace
 {
 // The first item a page starts with: more items than a page has, so the selection stays where it was
@@ -810,6 +814,13 @@ extern "C"
                     u32 style = item == selected       ? MenuDrawer::StyleSelected
                                 : item->IsShownTo(player) ? MenuDrawer::StyleShown
                                                           : MenuDrawer::StyleHidden;
+#ifdef TWIN_NATIVE
+                    if (NativeUi::WoodTakes(page))
+                    {
+                        NativeUi::WoodAdd({page, item, lines[line].string, {}, item == selected, item->IsShownTo(player) != 0});
+                        continue;
+                    }
+#endif
                     MenuDrawerStyle(drawer, style, &itemScale, colours, renderer);
                     place.x = place.x + itemsPlace.x;
                     place.y = place.y + itemsPlace.y;

@@ -60,11 +60,11 @@ constexpr SDL_GPUTextureFormat Formats[] = {
     SDL_GPU_TEXTUREFORMAT_R32_UINT,       SDL_GPU_TEXTUREFORMAT_R16_UINT,           SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT,
     SDL_GPU_TEXTUREFORMAT_R8_UNORM,       SDL_GPU_TEXTUREFORMAT_R8G8_UNORM,
     SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM, SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM,     SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM,
-    SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM,
+    SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM, SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM,
 };
 // (The block-compressed formats' bytes are CompressedBytes's)
-constexpr u32 TexelBytes[] = {4, 8, 4, 4, 2, 8, 1, 2, 0, 0, 0, 0};
-constexpr bool IntegerFormat[] = {false, false, false, true, true, false, false, false, false, false, false, false};
+constexpr u32 TexelBytes[] = {4, 8, 4, 4, 2, 8, 1, 2, 0, 0, 0, 0, 0};
+constexpr bool IntegerFormat[] = {false, false, false, true, true, false, false, false, false, false, false, false, false};
 constexpr SDL_GPUCompareOp Compares[] = {SDL_GPU_COMPAREOP_NEVER,   SDL_GPU_COMPAREOP_LESS,      SDL_GPU_COMPAREOP_EQUAL,
                                          SDL_GPU_COMPAREOP_LESS_OR_EQUAL, SDL_GPU_COMPAREOP_GREATER, SDL_GPU_COMPAREOP_NOT_EQUAL,
                                          SDL_GPU_COMPAREOP_GREATER_OR_EQUAL, SDL_GPU_COMPAREOP_ALWAYS};
@@ -777,6 +777,8 @@ SDL_GPUDevice* g_Device = nullptr;
 u32 g_DeviceUsers = 0;
 u32 g_Devices = 0;
 std::mutex g_RecordingLock;
+// One thread records for both (threaded.cpp): it sends the one's work before it submits the other's
+std::atomic<bool> g_OneRecordingThread{false};
 std::atomic<bool> g_WindowClaimed{false};
 
 // THE LIST 97 ($TWIN_VULKAN_STALLS): the command buffers submitted with a fence, both backends', and a watchdog thread that notes
@@ -1138,7 +1140,7 @@ private:
     bool BeginRender(u32 framebuffer);
     // (PRESENTING: the window's presenting submit, under g_RecordingLock)
     void SubmitWork(bool wait, bool presenting = false);
-    bool MakeTexture(Texture& t, u32 format, s32 width, s32 height, u32 levels);
+    bool MakeTexture(Texture& t, u32 format, s32 width, s32 height, u32 levels, bool clears = true);
     void EnsureLevels(Texture& t, u32 levels);
     // THE LIST 97: a texture let go of kept as a spare for the next one made of its format, size and levels, rather than released
     // (SDL destroys a colour target's views each looking through every framebuffer it keeps, SDL_gpu_vulkan.c 3.4.18's
@@ -1676,7 +1678,7 @@ SDL_GPUCommandBuffer* VulkanBackend::Commands()
 {
     if (commands_ == nullptr)
     {
-        if (window_ == nullptr && device_ == g_Device && g_WindowClaimed)
+        if (window_ == nullptr && device_ == g_Device && g_WindowClaimed && !g_OneRecordingThread)
         {
             g_RecordingLock.lock();
             recordingLocked_ = true;
@@ -1877,7 +1879,12 @@ size_t TextureBytes(u32 format, u32 width, u32 height, u32 levels)
 }
 
 // (The most kept: the 4097 textures decoded on the card the renderer drops at once came to 181-196 MB)
+#ifdef __ANDROID__
+// (A phone's memory is the system's too)
+constexpr size_t SpareBytes = 48u << 20;
+#else
 constexpr size_t SpareBytes = 256u << 20;
+#endif
 
 void VulkanBackend::LetGo(SDL_GPUTexture* texture, u32 format, s32 width, s32 height, u32 levels)
 {
@@ -1936,7 +1943,7 @@ void VulkanBackend::ReleaseSpares()
     spareCount_ = 0;
 }
 
-bool VulkanBackend::MakeTexture(Texture& t, u32 format, s32 width, s32 height, u32 levels)
+bool VulkanBackend::MakeTexture(Texture& t, u32 format, s32 width, s32 height, u32 levels, bool clears)
 {
     VulkanPartSpan part(NativeGraphics::VulkanPart::Textures);
     if (t.texture != nullptr && !t.taken)
@@ -2016,7 +2023,7 @@ bool VulkanBackend::MakeTexture(Texture& t, u32 format, s32 width, s32 height, u
     // Its levels cleared to zero: OpenGL's drivers give a new texture's storage zeroed and the renderer has come to rely on it (a depth
     // buffer's first draws tested against 0), Vulkan's are undefined. (A block-compressed one, a texture pack's, has every level
     // uploaded at once and can't be drawn into)
-    if (CompressedFormat(format))
+    if (CompressedFormat(format) || !clears)
     {
         return true;
     }
@@ -2863,7 +2870,7 @@ void VulkanBackend::Play(const CommandList& list)
                                                : std::min<u32>(chain, static_cast<u32>(std::clamp(t->maxLevel, 0, 15)) + 1);
                         // (Its render passes end: the texture they drew into is another now)
                         EndPasses();
-                        if (!MakeTexture(*t, c.format, c.width, c.height, levels))
+                        if (!MakeTexture(*t, c.format, c.width, c.height, levels, c.streamed != StreamedDrawn && !(data && levels == 1)))
                         {
                             break;
                         }
@@ -3352,6 +3359,11 @@ void VulkanBackend::SetVSync(bool on)
     }
 }
 
+void OneRecordingThread(bool one)
+{
+    g_OneRecordingThread = one;
+}
+
 Backend* StartVulkanBackend(bool own)
 {
     auto* backend = new VulkanBackend;
@@ -3386,6 +3398,10 @@ bool VulkanBuilt()
 
 namespace Hw
 {
+void OneRecordingThread(bool)
+{
+}
+
 Backend* StartVulkanBackend(bool)
 {
     return nullptr;

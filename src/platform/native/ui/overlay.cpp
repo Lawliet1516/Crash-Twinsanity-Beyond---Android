@@ -348,6 +348,18 @@ void ReferenceMapping(f32 pixelWidth, f32 pixelHeight, f32* scale, f32* offsetX,
     *offsetY = (pixelHeight - ReferenceHeight * *scale) * 0.5f;
 }
 
+void ReferenceToWindowShare(f32 x, f32 y, f32* shareX, f32* shareY)
+{
+    const f32 width = static_cast<f32>(std::max(g_WindowPixelWidth.load(), 1));
+    const f32 height = static_cast<f32>(std::max(g_WindowPixelHeight.load(), 1));
+    f32 scale;
+    f32 offsetX;
+    f32 offsetY;
+    ReferenceMapping(width, height, &scale, &offsetX, &offsetY);
+    *shareX = (x * scale + offsetX) / width;
+    *shareY = (y * scale + offsetY) / height;
+}
+
 void WindowToReference(f32 x, f32 y, f32* referenceX, f32* referenceY)
 {
     int width = g_WindowPixelWidth;

@@ -15,6 +15,7 @@
 
 #ifdef TWIN_NATIVE
 #include "cutsceneskip.h"
+#include "fixes.h"
 #endif
 
 namespace
@@ -1100,6 +1101,12 @@ void StartPacketMotion(BehaviourRunner* runner, TimeClock* clock)
 
     runner->tolerance = 0.0f;
     runner->packet->GetFloat(Packet::RandRange, properties, &runner->tolerance);
+#ifdef TWIN_NATIVE
+    if (runner->tolerance == 0.0f && motionKind == Packet::AirChase && runner->packet->settings.tracksDestination == 0)
+    {
+        runner->tolerance = NativeFixes::ChaseTolerance(node->owner);
+    }
+#endif
 }
 
 void CheckPacketEnd(BehaviourRunner* runner, TimeClock* clock, u32, InstanceContext* leftover)

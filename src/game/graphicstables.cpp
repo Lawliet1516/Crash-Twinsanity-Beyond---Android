@@ -1109,6 +1109,21 @@ void StartGraphicsReading(GraphicsItem* item)
 // The lists are freed whether they were made or not
 void FinishGraphicsReading(GraphicsItem* item)
 {
+#ifdef TWIN_NATIVE
+    // The port's rigid models (porto.cpp, IDs 0xBE73xxxx) are drawn by no object of the game's: a reference of ours, or the end of the
+    // reading would let them go
+    static const void* kept[0x100] = {};
+    for (u32 index = 0; index < g_RigidModelTable.count; index++)
+    {
+        const auto& entry = g_RigidModelTable.entries[index];
+        if ((entry.id & 0xFFFFFF00) == 0xBE730000 && kept[entry.id & 0xFF] != entry.item)
+        {
+            kept[entry.id & 0xFF] = entry.item;
+            TakeReference(entry.item);
+        }
+    }
+
+#endif
     g_MaterialTable.ReleasePending();
     g_TextureTable.ReleasePending();
     g_ModelTable.ReleasePending();

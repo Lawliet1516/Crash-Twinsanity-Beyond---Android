@@ -7,7 +7,7 @@ final class PadLayout {
     static final int STICK = 0, CAMERA = 1, SOUTH = 2, EAST = 3, WEST = 4, NORTH = 5, L1 = 6, R1 = 7, L2 = 8, R2 = 9, DPAD = 10,
             SELECT = 11, START = 12, COUNT = 13;
     // x, y (frações), raio (em vigésimos da altura)
-    private static final float[][] DEFAULTS = {{0.13f, 0.72f, 3.3f}, {0.72f, 0.80f, 2.3f}, {0.89f, 0.86f, 1.5f},
+    private static final float[][] DEFAULTS = {{0.13f, 0.72f, 3.3f}, {0.715f, 0.82f, 1.9f}, {0.89f, 0.86f, 1.5f},
             {0.955f, 0.71f, 1.5f}, {0.825f, 0.71f, 1.5f}, {0.89f, 0.56f, 1.5f}, {0.16f, 0.11f, 1.35f}, {0.84f, 0.11f, 1.35f},
             {0.06f, 0.11f, 1.35f}, {0.94f, 0.11f, 1.35f}, {0.08f, 0.37f, 1.9f}, {0.44f, 0.93f, 0.95f}, {0.56f, 0.93f, 0.95f}};
 

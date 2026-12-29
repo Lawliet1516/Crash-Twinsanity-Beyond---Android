@@ -50,6 +50,7 @@ struct RecipeFile
 // The mod's recipes as it ships them (its commit f5333507, 2026-09-26). mod/levels-wip isn't shipped and isn't here
 const RecipeFile g_Recipes[] = {
 #include "levelrecipes.inc"
+#include "bossrecipes.inc"
 };
 
 // ------------------------------------------------------------------------------------------------------------- the scripts

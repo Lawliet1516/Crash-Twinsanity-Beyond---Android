@@ -142,7 +142,7 @@ final class SettingsPanel extends LinearLayout {
         option("Controle na tela", null, "app.touch", 1, new String[] {"Nunca", "Mostrar"});
         option("Opacidade", null, "app.opacity", 3, new String[] {"25%", "40%", "55%", "70%", "85%", "100%"});
         option("Analógico", "O que segue o dedo aparece onde você tocar.", "app.floating", 1, new String[] {"Fixo", "Segue o dedo"});
-        option("Câmera", null, "app.camera", 0, new String[] {"Arrastar o dedo", "Segundo analógico"});
+        option("Câmera", null, "app.camera", 0, new String[] {"Analógico e arrastar", "Só o analógico", "Só arrastar"});
         option("Vibrar ao tocar", null, "app.haptic", 1, TOGGLE);
         option("Vibração do controle", null, "vibration", 1, TOGGLE);
         numbers("Velocidade da câmera", "camera_speed", 5);
@@ -157,7 +157,11 @@ final class SettingsPanel extends LinearLayout {
             note("Alguns ajustes desta aba só valem na próxima vez que o jogo abrir.");
         }
         String[] languages = {"Do sistema", "Inglês", "Francês", "Alemão", "Italiano", "Espanhol"};
+        option("Menus de madeira", "Placas animadas com as letras do logo no lugar das rodelas azuis.", "wood_menus", 1, TOGGLE);
+        option("Caverna e mergulho (teste)", "Uma caverna num canto da ilha, com a fase submersa no fundo. Vale na próxima vez que abrir.", "app.dive", 1, TOGGLE);
+        option("Moinho com espólios", "O moinho num canto da praia do píer, com caixas, frutas e vida. Vale na próxima vez que abrir.", "app.porto", 1, TOGGLE);
         option("BEYOND no título", "O nome novo flutuando junto do logo. Vale na próxima vez que abrir.", "app.beyond", 1, TOGGLE);
+        option("Voz no título", "A voz do Cortex quando o logo entra na tela. Vale na próxima vez que abrir.", "app.voice", 1, TOGGLE);
         option("Idioma dos textos", null, "language", 0, languages);
         option("Idioma das vozes", null, "speech_language", 0, new String[] {"Como os textos", "Inglês", "Francês", "Alemão", "Italiano",
                 "Espanhol"});
@@ -165,7 +169,7 @@ final class SettingsPanel extends LinearLayout {
         numbers("Efeitos", "effects_volume", 10);
         numbers("Vozes", "voice_volume", 10);
         option("Pular cenas", "Segure um botão durante a cena.", "skip_cutscenes", 0, TOGGLE);
-        option("Correções", "Corrige oito defeitos do jogo original.", "retail_fixes", 0, TOGGLE);
+        option("Correções", "Corrige defeitos do jogo original: chefes, colisão, gancho da Nina e outros. Vale na próxima fase.", "retail_fixes", 1, TOGGLE);
         option("Menus melhorados", "Continuar no menu principal e mais opções na pausa.", "improved_menus", 0, TOGGLE);
         option("Reiniciar do ponto salvo", "Mais uma opção na pausa.", "restart_checkpoint", 0, TOGGLE);
         option("Sombra no ar", "Ajuda a acertar os pulos.", "drop_shadow", 0, new String[] {"Não", "Sombra", "Sombra e anel"});

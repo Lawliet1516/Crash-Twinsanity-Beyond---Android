@@ -50,6 +50,32 @@ void CommandList::Grow(size_t least)
     capacity_ = capacity;
 }
 
+void CommandList::CopyFrom(const CommandList& from)
+{
+    size_ = 0;
+    if (from.size_ > capacity_)
+    {
+        Grow(from.size_);
+    }
+
+    if (from.size_ != 0)
+    {
+        std::memcpy(commands_.get(), from.commands_.get(), from.size_);
+    }
+
+    size_ = from.size_;
+    count_ = from.count_;
+    dataSize_ = 0;
+    if (from.dataSize_ != 0)
+    {
+        AddData(from.data_.get(), from.dataSize_);
+    }
+
+    // (The commands draw what's before the batch being made)
+    vertexes.assign(from.vertexes.begin(), from.vertexes.begin() + static_cast<std::ptrdiff_t>(from.batchStart));
+    batchStart = from.batchStart;
+}
+
 void CommandList::Clear()
 {
     size_ = 0;
@@ -334,6 +360,14 @@ void Gpu::TexData(s32 level, u32 format, s32 x, s32 y, s32 width, s32 height, co
 void Gpu::TexImage(s32 level, u32 format, s32 width, s32 height, const void* pixels)
 {
     TexData(level, format, 0, 0, width, height, pixels, false, false);
+}
+
+void Gpu::TexImageDrawnOver(s32 level, u32 format, s32 width, s32 height)
+{
+    TexData(level, format, 0, 0, width, height, nullptr, false, false);
+    // (The command just added: the list's last)
+    reinterpret_cast<TexImageCommand*>(const_cast<u8*>(list_.commands()) + list_.size() - ((sizeof(TexImageCommand) + 7) & ~size_t{7}))->streamed =
+        StreamedDrawn;
 }
 
 void Gpu::TexSubImage(s32 level, s32 x, s32 y, s32 width, s32 height, u32 format, const void* pixels, bool streamed)

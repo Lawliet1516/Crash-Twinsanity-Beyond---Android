@@ -1,3 +1,4 @@
+#include "heavythread.h"
 #include "game/gamecontroller.h"
 #include "display.h"
 
@@ -925,6 +926,11 @@ bool NativeGraphicsAttachWindow(SDL_Window* window)
     if (p.vulkan)
     {
         p.backend = Hw::StartVulkanWindowBackend(window);
+        if (Hw::ThreadsVulkan())
+        {
+            p.backend = Hw::StartThreadedBackend(p.backend, true);
+        }
+
         if (p.backend == nullptr)
         {
             return false;
@@ -1259,6 +1265,19 @@ void PresentShown(Shown& shown)
 
     // The render thread's copy waited for (OpenGL: by the card, the contexts' work isn't ordered; Vulkan's queue is), taken as the
     // window's backend's, drawn, and a fence for the render thread's next copy into it
+    // (The game's thread, once the others it makes are made: they'd take its cores with them)
+    static bool heavy = false;
+    if (!heavy)
+    {
+        heavy = true;
+        NativeHeavyThread("the game's");
+    }
+
+    if (!p.backend->Ordered())
+    {
+        NativeGraphics::HardwareWaitSubmitted(shown.texture.ticket);
+    }
+
     if (shown.texture.fence != nullptr)
     {
         p.gpu.WaitFence(shown.texture.fence);

@@ -27,6 +27,8 @@
 #include <cstdint>
 
 #ifdef TWIN_NATIVE
+#include "dive.h"
+#include "porto.h"
 #include "gameoptions.h"
 #include "native.h"
 
@@ -1024,7 +1026,12 @@ void CharacterAgent::HullHits()
         Matrix4x4 matrices[HullsMost];
         Box boxes[HullsMost];
         ObjectCollision* collision = &instance->collision;
-        for (s32 index = 0; index < GetHullCount(collision); index++)
+        s32 hullCount = GetHullCount(collision);
+#ifdef TWIN_NATIVE
+        // (No more than there's room for)
+        hullCount = hullCount < HullsMost ? hullCount : HullsMost;
+#endif
+        for (s32 index = 0; index < hullCount; index++)
         {
             GetInstanceHull(collision, index, &hulls[index], &matrices[index]);
             GetHullBoundingBox(hulls[index], &matrices[index], &boxes[index]);
@@ -1047,7 +1054,7 @@ void CharacterAgent::HullHits()
                     continue;
                 }
 
-                for (s32 own = 0; own < GetHullCount(collision); own++)
+                for (s32 own = 0; own < hullCount; own++)
                 {
                     if (BoxesOverlap(&otherBox, &boxes[own]) == 0
                         || HullsTouch(otherHull, &otherMatrix, hulls[own], &matrices[own]) == 0)
@@ -1166,6 +1173,85 @@ void CharacterAgent::Frame(TimeClock* clock)
         CheckTriggers();
         return;
     }
+
+#ifdef TWIN_NATIVE
+    // Under the sea in his diving suit (dive.cpp): moved by the dive, what he hits and touches the game's
+    f32 lookX = 0.0f;
+    f32 lookY = 0.0f;
+    if (NativeDive::Swimming())
+    {
+        auto* follow = static_cast<FollowNode*>(GetGameNode(&instance->nodes, NodeFollow));
+        CameraRig* rig = follow != nullptr ? follow->camera.lensRig : nullptr;
+        if (rig != nullptr)
+        {
+            CallVirtual<void>(rig, rig->vtable, PadCameraRig::LookStickSlot, &lookX, &lookY);
+        }
+    }
+
+    NativePorto::Ride(this, seconds);
+    const bool swims = vehicle == nullptr && NativeDive::Swims(this, seconds, IsSpinning(AttackKind(part)), lookX, lookY);
+    if (NativeDive::Moved())
+    {
+        if (auto* follow = static_cast<FollowNode*>(GetGameNode(&instance->nodes, NodeFollow)); follow != nullptr)
+        {
+            follow->camera.rig.Restart();
+        }
+    }
+
+    if (Vector4 by; NativeDive::Carried(&by))
+    {
+        // (As the game's camera goes through a link between chunks, all it keeps moved with him: nothing's seen of it)
+        if (auto* follow = static_cast<FollowNode*>(GetGameNode(&instance->nodes, NodeFollow)); follow != nullptr)
+        {
+            FollowCameraRig& rig = follow->camera.rig;
+            for (Vector4* point : {&rig.ownTargetFollower.point, &rig.ownCameraFollower.point, &rig.ownTarget.point, &rig.ownTarget.easedPoint, &rig.ownTarget.cameraPoint,
+                                   &rig.ownTarget.blendFrom, &rig.ownPositioner.position, &rig.ownPositioner.lastPosition, &rig.ownPositioner.blendFrom,
+                                   &rig.ownPositioner.triggerPlace})
+            {
+                point->x += by.x;
+                point->y += by.y;
+                point->z += by.z;
+            }
+
+            // (Its instance too: the scene's drawn from there before the camera's next step)
+            if (follow->cameraInstance != nullptr && follow->cameraInstance->object != nullptr)
+            {
+                auto* camera = static_cast<InstanceContext*>(follow->cameraInstance->object);
+                camera->place->SyncPosition();
+                const Vector4 at = camera->place->position;
+                const Vector4 to = {at.x + by.x, at.y + by.y, at.z + by.z, 1.0f};
+                if (camera->place->MoveTo(&to))
+                {
+                    QueueObject(camera);
+                }
+            }
+
+            rig.ownTarget.groundHeight += by.y;
+            rig.ownTarget.easedHeight += by.y;
+        }
+    }
+
+    if (swims)
+    {
+        character->flags.onGround = 1;
+        SpinFrame(clock, character);
+        Position(&lastPosition);
+        AttackHits();
+        TouchHits(clock);
+        HurtFrame(clock);
+        CreatureAgent::Frame(clock);
+        buttons.moveX = 0.0f;
+        buttons.turn = 0.0f;
+        buttons.moveZ = 0.0f;
+        character->ClearSpeedRequests();
+        character->ClearTurnRequest();
+        character->push = g_DefaultBox.min;
+        character->push.w = 1.0f;
+        ResetFall();
+        CheckTriggers();
+        return;
+    }
+#endif
 
     character->ClearTurnRequest();
     if (claw == nullptr)

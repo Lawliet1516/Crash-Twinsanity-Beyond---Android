@@ -42,3 +42,9 @@ desktop.ini
 /android/build/
 /android/app/build/
 /android/local.properties
+
+# The pier port's file has textures of the disc
+/android/porto/
+# The dive's pack and one water texture carry bytes of the disc (fase-agua/empacota.py, remaster/aguafinal.py)
+/android/mergulho/
+/android/water/fd8b564344ba0a7-24a48826f8456a42-00001553.dds

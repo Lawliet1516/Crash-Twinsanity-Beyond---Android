@@ -11,6 +11,9 @@
 #include "game/physics.h"
 #include "game/place.h"
 #include "game/reference.h"
+#ifdef TWIN_NATIVE
+#include "dive.h"
+#endif
 
 EABI_EXPORT(FUN_00273738, &FollowCameraPositioner::Construct);
 EABI_EXPORT(FUN_0027c560, &FollowCameraPositioner::SetDistanceAndPitch);
@@ -414,6 +417,13 @@ void FollowCameraPositioner::ResetOwnRate()
 
 u32 FollowCameraPositioner::SegmentBlocked(const Vector4* from, const Vector4* to)
 {
+#ifdef TWIN_NATIVE
+    // (Under the sea nothing of the level's is in the way: its surface is)
+    if (NativeDive::Swimming())
+    {
+        return 0;
+    }
+#endif
     return GetCollisionCheck(instance->chunk, from, to, SurfaceFlags::BlocksCamera, nullptr, nullptr, nullptr);
 }
 
@@ -1297,6 +1307,18 @@ u32 FollowCameraPositioner::PushOffCollision(const Vector4* goal, const Vector4*
     constexpr f32 Clearance = Rounded(0.01);
     u32 pushed = 0;
     Vector4 reached = *goal;
+#ifdef TWIN_NATIVE
+    if (NativeDive::Swimming())
+    {
+        // Between the sea floor and the surface
+        *out = reached;
+        pushed = NativeDive::KeepsCamera(out) ? 1 : 0;
+        bits.unpushed = pushed == 0;
+        bits.pushedOffCollision = 0;
+        bits.pushedBack = 0;
+        return pushed;
+    }
+#endif
     if (state.cut == 0)
     {
         f32 distanceAlong;
@@ -1362,12 +1384,22 @@ u32 FollowCameraPositioner::PushOffCollision(const Vector4* goal, const Vector4*
         bits.pushedBack = 0;
     }
 
+#ifdef TWIN_NATIVE
+    // (Off the roof of the cave he walks)
+    NativeDive::KeepsUnderRoof(out);
+#endif
     return pushed;
 }
 
 u32 FollowCameraPositioner::CastView(const Vector4* from, const Vector4* to, Vector4* hit, u32 instances, u32 lineOfSight)
 {
     u32 surfaces = lineOfSight != 0 ? SurfaceFlags::BlocksLineOfSight : SurfaceFlags::BlocksCamera;
+#ifdef TWIN_NATIVE
+    if (NativeDive::Swimming())
+    {
+        return 0;
+    }
+#endif
     if (instances == 0)
     {
         f32 distanceAlong;
@@ -1595,6 +1627,28 @@ void FollowCameraPositioner::Step(TimeClock* clock, CameraTarget* follower)
         return;
     }
 
+#ifdef TWIN_NATIVE
+    if (NativeDive::HoldsCamera())
+    {
+        // Under the sea: behind him, round him with the stick (dive.cpp); the level's own views let go of him
+        target = follower;
+        Vector4 point;
+        Vector4 place;
+        f32 down;
+        f32 way;
+        NativeDive::Camera(&point, &place, &down, &way);
+        AngleFrom(&pitch.current, down, AngleRadians);
+        AngleFrom(&yaw.current, way, AngleRadians);
+        pitch.delta = 0;
+        yaw.delta = 0;
+        position = place;
+        MoveToward(&point, &place, 1);
+        state.placed = 1;
+        lastPosition = position;
+        return;
+    }
+#endif
+
     MeasureFacing();
     pitch.bits.enabled = 1;
     pitch.bits.pushed = 0;
@@ -1724,6 +1778,12 @@ void FollowCameraPositioner::Step(TimeClock* clock, CameraTarget* follower)
     {
         Vector4 goal;
         PlaceFor(&point, &goal, 1);
+#ifdef TWIN_NATIVE
+        if (NativeDive::Swimming())
+        {
+            NativeDive::KeepsCamera(&goal);
+        }
+#endif
         MoveToward(&point, &goal, 0);
     }
 

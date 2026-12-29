@@ -20,6 +20,10 @@
 #include "game/reference.h"
 #include "game/vehicles.h"
 
+#ifdef TWIN_NATIVE
+#include "fixes.h"
+#endif
+
 #include <cstddef>
 #include <cstdint>
 
@@ -137,6 +141,22 @@ bool SendsMessage(const CollisionSurface* surface)
 void TouchedVirtual(CharacterAgent* agent, InstanceContext* other, const Vector4* normal)
 {
     CallVirtual<void>(agent, agent->vtable, Agent::TouchedSlot, other, normal);
+}
+
+f32 LengthSquared(const Vector4& vector);
+
+// How far the push out went, taken from the distance pushed in all to tell a crush: retail's squared length, which for a push
+// under a unit is short of it and crushes a character that was let out; with the bug fixes on never less than the length (as
+// SolveLinked's swing takes it), so nothing crushes that didn't
+f32 PushedOut(f32 pushSquared)
+{
+#ifdef TWIN_NATIVE
+    if (NativeFixes::RetailFixes() && pushSquared < 1.0f)
+    {
+        return __builtin_sqrtf(pushSquared);
+    }
+#endif
+    return pushSquared;
 }
 
 f32 LengthSquared(const Vector4& vector)
@@ -305,7 +325,12 @@ void ProbeInstance(CharacterAgent* agent, const Vector4* start, const Vector4* e
     AgentNode* node = AgentNodeOf(hit);
     if (mode != CharacterAgent::MoveNone && node != nullptr && (node->agent->properties->state.value & 1u << mode) == 0)
     {
-        return;
+#ifdef TWIN_NATIVE
+        if (!NativeFixes::StopsEveryAttack(hit))
+#endif
+        {
+            return;
+        }
     }
 
     Vector4 normal;
@@ -376,7 +401,11 @@ void CharacterAgent::MarkUnpushable(ContactSet* contacts, u32 mode)
         }
 
         // An agent that stops the move is pushed out of, unless it's a character being thrown
-        if ((node->agent->properties->state.value & modeBit) != 0)
+        bool stops = (node->agent->properties->state.value & modeBit) != 0;
+#ifdef TWIN_NATIVE
+        stops = stops || NativeFixes::StopsEveryAttack(other);
+#endif
+        if (stops)
         {
             CharacterAgent* character = CharacterAgentOf(other);
             if (character == nullptr)
@@ -1004,7 +1033,7 @@ void CharacterAgent::Solve(f32 lift, f32 seconds, const Vector4* move, const f32
     push.z *= PushScale;
     f32 pushSquared = LengthSquared(push);
     // (Retail takes the squared length from the distance pushed in all; SolveLinked's swing takes the length)
-    if (Pushed < pushed && Crushing < pushed - pushSquared && CrushedAgents(contacts) != 0)
+    if (Pushed < pushed && Crushing < pushed - PushedOut(pushSquared) && CrushedAgents(contacts) != 0)
     {
         Crushed();
     }
@@ -1269,7 +1298,7 @@ void CharacterAgent::SolveLinked(f32 seconds, const Vector4* move, const f32* tu
         push.y *= PushScale;
         push.z *= PushScale;
         f32 pushSquared = LengthSquared(push);
-        if (Pushed < pushed && Crushing < pushed - pushSquared && CrushedAgents(contacts) != 0)
+        if (Pushed < pushed && Crushing < pushed - PushedOut(pushSquared) && CrushedAgents(contacts) != 0)
         {
             Crushed();
         }
@@ -1289,6 +1318,13 @@ void CharacterAgent::SolveLinked(f32 seconds, const Vector4* move, const f32* tu
         }
 
         Vector4 end;
+#ifdef TWIN_NATIVE
+        // (None until the move finds one, as Solve has it)
+        if (NativeFixes::RetailFixes())
+        {
+            groundNormal = {0.0f, 0.0f, 0.0f, 1.0f};
+        }
+#endif
         s32 ground = MoveCharacter(1.0f, contacts, &start, &motion, &end, &groundNormal, onGround);
         PlaceAt(&end);
         KeepStanding(ground, &end, move, &groundNormal, contacts);

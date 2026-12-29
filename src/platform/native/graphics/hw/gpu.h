@@ -59,11 +59,13 @@ enum Format : u32
     FormatBc2,
     FormatBc3,
     FormatBc7,
+    // ASTC of 4x4 texels, 16 bytes a block as BC7's: what the phones' cards sample (their DDS files' DXGI format 134)
+    FormatAstc4,
 };
 
 inline bool CompressedFormat(u32 format)
 {
-    return format >= FormatBc1 && format <= FormatBc7;
+    return format >= FormatBc1 && format <= FormatAstc4;
 }
 
 // A block-compressed level's bytes
@@ -310,10 +312,13 @@ struct TexImageCommand
     s32 height;
     s32 rowLength;
     s32 alignment;
+    // (With no bytes, StreamedDrawn: every texel of it is drawn over before it's read, so it needn't be cleared)
     u32 streamed;
     size_t data;
     size_t bytes;
 };
+
+constexpr u32 StreamedDrawn = 2;
 
 struct TexParamCommand
 {
@@ -398,6 +403,8 @@ public:
     std::vector<Vertex> vertexes;
     size_t batchStart = 0;
 
+    // Another list's commands, bytes and the vertexes they draw, this one's before gone (threaded.cpp)
+    void CopyFrom(const CommandList& from);
     // After playing: the commands and bytes gone, the batch being made moved to the start
     void Clear();
 
@@ -450,6 +457,11 @@ public:
     virtual size_t ListBytes() const { return 0; }
     // What's played so far sent to the card (another backend's work after it uses its results: THE LIST 72's window)
     virtual void Flush() {}
+    // As Flush, without waiting, for a backend with a thread of its own: a number to wait for (0: it has none, take a Fence)
+    virtual u64 SubmitLater() { return 0; }
+    virtual void WaitSubmitted(u64 number) { (void)number; }
+    // Whether what the window's backend is asked comes after what the renderer's was, without waiting for it
+    virtual bool Ordered() const { return false; }
 
     // THE LIST 72, the window's backend (the presenter's, display.cpp) and the renderer's of the same API: a texture handed from
     // one to the other (its API's own object: OpenGL's name, SDL GPU's texture), and taken as a name of the other's, valid until it's
@@ -489,6 +501,13 @@ Backend* StartVulkanBackend(bool own = false);
 // The window's Vulkan backend (THE LIST 72): the device made and the window claimed for it (from the window's thread). Null when
 // Vulkan isn't there (or can't show in this window), or the build has no glslang
 Backend* StartVulkanWindowBackend(void* window);
+// INNER played on a thread of its own (threaded.cpp; it becomes the new backend's). Null when INNER is
+// WINDOW: the window's, whose work goes together as it's shown
+Backend* StartThreadedBackend(Backend* inner, bool window);
+// Whether the Vulkan backends go on the thread
+bool ThreadsVulkan();
+// The renderer's and the window's Vulkan recorded by one thread: the lock between them left out (sdlgpu.cpp)
+void OneRecordingThread(bool one);
 // Whether the build has the Vulkan backend
 bool VulkanBuilt();
 
@@ -551,6 +570,8 @@ public:
     void TexParameter(u32 param, s32 value);
     void TexParameterf(u32 param, f32 value);
     void TexImage(s32 level, u32 format, s32 width, s32 height, const void* pixels);
+    // A level made with nothing in it, all of it drawn over before anything reads it
+    void TexImageDrawnOver(s32 level, u32 format, s32 width, s32 height);
     void TexSubImage(s32 level, s32 x, s32 y, s32 width, s32 height, u32 format, const void* pixels, bool streamed = false);
     void GenerateMipmap();
     // The draw framebuffer's attachments

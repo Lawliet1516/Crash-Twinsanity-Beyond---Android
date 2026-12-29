@@ -21,6 +21,14 @@
 #include "platform/graphics.h"
 #include "gcc2.h"
 
+#ifdef TWIN_NATIVE
+#include "fixes.h"
+#ifdef TWIN_NATIVE
+#include "dive.h"
+#include "porto.h"
+#endif
+#endif
+
 EABI_EXPORT(FUN_001e97a8, InstanceCellsInCylinder);
 EABI_EXPORT(FUN_001eac90, CellListInCylinder);
 
@@ -700,6 +708,22 @@ ChunkData* UpdateCollisionCell(ObjectCollision* collision, InstanceContext* inst
 
         return static_cast<ChunkData*>(UpdateInstanceChunk(instance));
     }
+
+#ifdef TWIN_NATIVE
+    // Retail's test above takes any overlap for held (OverlappingRangesSpan), so an instance that moves on stays filed in the cell
+    // it left until it no longer touches it, and what looks through the cells beside it misses it. With the bug fixes on it's
+    // filed again as soon as its box sticks out
+    if (NativeFixes::RetailFixes() &&
+        BoxContainsRegion(reinterpret_cast<const Box*>(collision->sceneryCell), &collision->box.min, &collision->box.max) == 0)
+    {
+        SceneryCell* root = RootOf(collision->sceneryCell->chunk);
+        SceneryCell* cell = root != nullptr ? CellOfInstance(root, instance, nullptr) : nullptr;
+        if (cell != nullptr && cell != collision->sceneryCell)
+        {
+            return MoveToCell(collision, instance, cell);
+        }
+    }
+#endif
 
     InstanceContext** cells = collision->cells;
     if (cells != nullptr)
@@ -1605,6 +1629,10 @@ void DrawScene(ChunkData* chunk, const ObjectPlace* place, RenderView* renderVie
     view.Load();
     DrawChunk(chunk, &view, place, 1, nullptr);
     DrawQueuedInstances();
+#ifdef TWIN_NATIVE
+    NativeDive::DrawWorld(place);
+    NativePorto::DrawWorld(place);
+#endif
     view.Destroy(DestroyOnly);
 }
 

@@ -12,6 +12,9 @@
 #include "platform/graphics.h"
 #include "platform/math.h"
 #include "retail/libc.h"
+#ifdef TWIN_NATIVE
+#include "dive.h"
+#endif
 
 namespace
 {
@@ -78,6 +81,12 @@ void DrawOgi(GameOGI* ogi, const Matrix4x4* matrix, JointMatrices* joints, const
     Platform::Graphics::ModelLights modelLights = LightsAt(lights);
     for (u32 index = 0; index < ogi->rigidModelCount; index++)
     {
+#ifdef TWIN_NATIVE
+        if (!NativeDive::Draws(ogi, index))
+        {
+            continue;
+        }
+#endif
         Matrix4x4 placed;
         VuMultiplyMatrices(&matrices[ogi->rigidModelJoints[index]], matrix, &placed);
         Platform::Graphics::DrawRigidModel(ogi->rigidModels[index], &placed, modelLights, mode);
@@ -90,6 +99,20 @@ void DrawOgi(GameOGI* ogi, const Matrix4x4* matrix, JointMatrices* joints, const
 
     for (u32 index = 0; index < ogi->jointCount; index++)
     {
+#ifdef TWIN_NATIVE
+        // A joint left out: what hangs on it shrunk to its place
+        if (NativeDive::HidesJoint(ogi, index))
+        {
+            constexpr f32 Shrunk = 0.02f;
+            for (u32 row = 0; row < 3; row++)
+            {
+                for (u32 column = 0; column < 3; column++)
+                {
+                    matrices[index].m[row][column] *= Shrunk;
+                }
+            }
+        }
+#endif
         Platform::Math::MultiplyByParent(&ogi->jointMatrices[index], &matrices[index], &matrices[index]);
     }
 
@@ -117,6 +140,14 @@ void DrawOgi(GameOGI* ogi, const Matrix4x4* matrix, JointMatrices* joints, const
         }
     }
 
+#ifdef TWIN_NATIVE
+    if (const s32 mouth = NativeDive::Mouth(ogi); mouth >= 0)
+    {
+        shapes[0] = mouth;
+        weights[0] = 1.0f;
+        shapeCount = 1;
+    }
+#endif
     Platform::Graphics::DrawBlendSkin(ogi->blendSkin, matrices, ogi->jointCount, matrix, modelLights, weights, shapes,
                                       shapeCount, mode);
 }

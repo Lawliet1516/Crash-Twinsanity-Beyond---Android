@@ -1,4 +1,7 @@
 #include "game/agents.h"
+#ifdef TWIN_NATIVE
+#include "dive.h"
+#endif
 
 #include "game/attachments.h"
 #include "game/characters.h"
@@ -490,6 +493,10 @@ void BasicAgent::Touched(InstanceContext*, const Vector4*)
 
 void BasicAgent::Attacked(const AttackEvent* event, InstanceContext* sender)
 {
+#ifdef TWIN_NATIVE
+    // (The diving suit's crate: dive.cpp)
+    NativeDive::CrateSpun(instance);
+#endif
     auto* basicPart = static_cast<BasicAgentPart*>(part);
     if (instance->flags.receivesTriggerSignals && basicPart->bits.invulnerable == 0)
     {
@@ -519,7 +526,12 @@ void BasicAgent::Attacked(const AttackEvent* event, InstanceContext* sender)
     basicPart->RecordAttack(kind, &time);
     auto* node = static_cast<AgentNode*>(GetGameNode(&sender->nodes, NodeCharacter));
     auto* attacker = static_cast<BasicAgentPart*>(node->agent->part);
-    if (attacker->bits.attackKind == AttackWalkInto && kind == AttackWalkInto)
+#ifdef TWIN_NATIVE
+    const bool hurtsAll = NativeFixes::StopsEveryAttack(instance);
+#else
+    const bool hurtsAll = false;
+#endif
+    if ((attacker->bits.attackKind == AttackWalkInto || hurtsAll) && kind == AttackWalkInto)
     {
         HitBack(sender);
     }

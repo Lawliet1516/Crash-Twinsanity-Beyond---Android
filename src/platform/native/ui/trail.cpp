@@ -2,6 +2,7 @@
 // chunk the player is in, the chunk a level loads at and how long the loading took; with the detailed log (Options > Gameplay, or
 // $TWIN_DETAILED_LOG) also where the player is every 5 s of play, the camera when its view stands still while the player moves,
 // every sound played (game/sound.cpp) and every file looked up on the disc (disc.cpp)
+#include "titlevoice.h"
 #include "ui/bindings.h"
 #include "ui/nativeui.h"
 
@@ -182,6 +183,10 @@ void NativeUi::TrailFrame()
         }
 
         lastState = state;
+        if (state == GameController::StateLoadingTitle)
+        {
+            Native::PrepareTitleVoice();
+        }
     }
 
     ChunkData* chunk = player != nullptr ? player->chunk : nullptr;

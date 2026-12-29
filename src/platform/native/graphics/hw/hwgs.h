@@ -62,7 +62,11 @@ struct ShownTexture
     u32 width;
     u32 height;
     void* fence;
+    // The renderer's own thread's number for the copy's sending (0: the fence says)
+    u64 ticket;
 };
+// Waited for before the window draws a shown copy
+void HardwareWaitSubmitted(u64 ticket);
 bool HardwareCopyDisplay(u32 slot, void* drawnFence, ShownTexture* shown);
 // The renderer's backend ("OpenGL", "Vulkan"; empty when none): its textures are the window's backend's to draw when it's the same
 const char* HardwareBackendName();

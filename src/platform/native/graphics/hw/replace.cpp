@@ -134,15 +134,11 @@ bool ParseName(const std::string& name, ReplacementKey* key)
     return false;
 }
 
-void Scan()
+// A folder of packs looked through; a texture found before stays
+void ScanFolder(const std::filesystem::path& root)
 {
-    g_Files.clear();
-    g_Images.clear();
     namespace fs = std::filesystem;
     std::error_code error;
-    // The settings folder's textures (as PCSX2 lays them out), or $TWIN_TEXTURES_DIR's
-    const char* overridden = std::getenv("TWIN_TEXTURES_DIR");
-    fs::path root = overridden != nullptr ? fs::path(overridden) : fs::path(Native::SettingsFolder()) / "textures";
     if (!fs::is_directory(root, error))
     {
         return;
@@ -188,7 +184,20 @@ void Scan()
         }
     }
 
-    Native::Log("texture pack: %zu replacement textures in %s", g_Files.size(), Native::LogPath(root.string()).c_str());
+    Native::Log("texture pack: %zu replacement textures with %s", g_Files.size(), Native::LogPath(root.string()).c_str());
+}
+
+void Scan()
+{
+    g_Files.clear();
+    g_Images.clear();
+    // The settings folder's textures (as PCSX2 lays them out), or $TWIN_TEXTURES_DIR's; then the app's own
+    const char* overridden = std::getenv("TWIN_TEXTURES_DIR");
+    ScanFolder(overridden != nullptr ? std::filesystem::path(overridden) : std::filesystem::path(Native::SettingsFolder()) / "textures");
+    if (const char* own = std::getenv("TWIN_OWN_TEXTURES"); own != nullptr)
+    {
+        ScanFolder(own);
+    }
 }
 
 // A block's size in texels by format
@@ -346,6 +355,7 @@ bool LoadDds(const std::string& path, ReplacementImage* image)
                      : (dxgi == 74 || dxgi == 75) ? Hw::FormatBc2
                      : (dxgi == 77 || dxgi == 78) ? Hw::FormatBc3
                      : (dxgi == 98 || dxgi == 99) ? Hw::FormatBc7
+                     : dxgi == 134                ? Hw::FormatAstc4
                                                   : Hw::FormatRgba8;
             if (format == Hw::FormatRgba8)
             {
@@ -391,9 +401,9 @@ bool LoadDds(const std::string& path, ReplacementImage* image)
         return !image->levels.empty();
     }
 
-    if (format == Hw::FormatBc7)
+    if (format == Hw::FormatBc7 || format == Hw::FormatAstc4)
     {
-        Native::Log("texture pack: %s: BC7, which this graphics card doesn't read", Native::LogPath(path).c_str());
+        Native::Log("texture pack: %s: BC7 or ASTC, which this graphics card doesn't read", Native::LogPath(path).c_str());
         return false;
     }
 

@@ -29,7 +29,7 @@ public class TouchPad extends View {
 
     PadLayout layout;
     private final boolean editing;
-    private boolean floating, dragCamera, haptic, off;
+    private boolean floating, dragCamera, cameraStick, haptic, off;
     private int opacity;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -54,7 +54,9 @@ public class TouchPad extends View {
         layout = new PadLayout(getContext());
         GameSettings prefs = new GameSettings(getContext());
         floating = prefs.get("app.floating", 1) != 0;
-        dragCamera = prefs.get("app.camera", 0) == 0;
+        int camera = prefs.get("app.camera", 0);
+        dragCamera = camera != 1;
+        cameraStick = camera != 2;
         haptic = prefs.get("app.haptic", 1) != 0;
         opacity = 25 + 15 * prefs.get("app.opacity", 3);
         off = !editing && prefs.get("app.touch", 1) == 0;
@@ -73,17 +75,17 @@ public class TouchPad extends View {
     }
 
     private boolean shown(int item) {
-        return item != PadLayout.CAMERA || !dragCamera;
+        return item != PadLayout.CAMERA || cameraStick;
     }
 
     private float x(int item) {
         return item == PadLayout.STICK && stickPointer >= 0 ? stickX
-                : item == PadLayout.CAMERA && cameraPointer >= 0 ? cameraX : layout.x[item] * getWidth();
+                : layout.x[item] * getWidth();
     }
 
     private float y(int item) {
         return item == PadLayout.STICK && stickPointer >= 0 ? stickY
-                : item == PadLayout.CAMERA && cameraPointer >= 0 ? cameraY : layout.y[item] * getHeight();
+                : layout.y[item] * getHeight();
     }
 
     @Override
@@ -309,8 +311,10 @@ public class TouchPad extends View {
                 stickY = floating ? y : layout.y[PadLayout.STICK] * getHeight();
             } else if (cameraPointer < 0 && (item == PadLayout.CAMERA || (dragCamera && item < 0 && x > getWidth() * 0.45f))) {
                 cameraPointer = id;
-                cameraX = dragCamera ? x : layout.x[PadLayout.CAMERA] * getWidth();
-                cameraY = dragCamera ? y : layout.y[PadLayout.CAMERA] * getHeight();
+                // (No analógico, a partir do meio dele; fora, de onde o dedo tocou)
+                boolean onStick = item == PadLayout.CAMERA;
+                cameraX = onStick ? layout.x[PadLayout.CAMERA] * getWidth() : x;
+                cameraY = onStick ? layout.y[PadLayout.CAMERA] * getHeight() : y;
             }
         }
         if (cancel || (lift && id == stickPointer)) {

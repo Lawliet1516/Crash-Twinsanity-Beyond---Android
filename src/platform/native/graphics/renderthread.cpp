@@ -1,3 +1,4 @@
+#include "heavythread.h"
 #include "renderthread.h"
 
 #include "hardware.h"
@@ -440,6 +441,7 @@ void RenderThread::Run()
         UseRenderContext();
         // Its time split by kind of work for the log (renderwork.h)
         CountWorkOnThisThread();
+        NativeHeavyThread("the render thread's");
     }
 
     for (;;)
