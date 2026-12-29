@@ -260,7 +260,7 @@ public class LauncherActivity extends Activity {
             return;
         }
         settings.save();
-        startActivity(new Intent(this, GameActivity.class).putExtra("iso", settings.iso()).putExtra("env", settings.environment())
+        startActivity(new Intent(this, GameActivity.class).putExtra("iso", settings.iso()).putExtra("env", settings.environment(this))
                 .putExtra("gpu", gpu));
     }
 

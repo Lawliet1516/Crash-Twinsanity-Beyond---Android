@@ -3,6 +3,10 @@
 #include "mods.h"
 #include "platform/disc.h"
 
+#include <iterator>
+#include <fstream>
+#include <cstdlib>
+#include <cstdint>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -20,6 +24,12 @@
 #include <fcntl.h>
 #include <unistd.h>
 #endif
+
+// beyondtitle.cpp
+namespace BeyondTitle
+{
+std::vector<std::uint8_t> Patch(const std::vector<std::uint8_t>& beach, const std::vector<std::uint8_t>& model);
+}
 
 namespace
 {
@@ -227,6 +237,93 @@ bool SlotEntry(s32 slot, Native::Disc::Entry* entry)
     return true;
 }
 
+// "BEYOND" under the title's logo ($TWIN_BEYOND_TITLE: beyond.bin, our model; the Android app's option): the beach's RM2 of the
+// player's own archive with it (beyondtitle.cpp), written in the settings folder and placed as a mod's file would be, the saves'
+// card the player's own. A mod's beach wins, and a file that isn't the one expected is left as it is
+constexpr const char* TitleKey = "/LEVELS/EARTH/HUB/BEACH.RM2";
+
+void AddBeyondTitle(std::vector<Native::Mods::ArchiveFile>* files)
+{
+    const char* path = std::getenv("TWIN_BEYOND_TITLE");
+    if (path == nullptr || path[0] == '\0' ||
+        std::any_of(files->begin(), files->end(), [](const Native::Mods::ArchiveFile& file) { return file.key == TitleKey; }))
+    {
+        return;
+    }
+
+    auto read = [](const std::filesystem::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        return std::vector<u8>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    Native::Disc::Entry data{};
+    Native::Disc::Entry table{};
+    if (!FindOnImage("CRASH6\\CRASH.BD", &data) || !FindOnImage("CRASH6\\CRASH.BH", &table) || table.size > (16u << 20))
+    {
+        return;
+    }
+
+    std::vector<u8> bytes(table.size);
+    if (Native::Disc::Read(table.offset, bytes.data(), table.size) != table.size)
+    {
+        return;
+    }
+
+    std::vector<u8> made;
+    std::string name;
+    for (size_t at = 4; at + 4 <= bytes.size();)
+    {
+        const u32 length = Le32(&bytes[at]);
+        if (length == 0 || length > 0x400 || at + 4 + length + 8 > bytes.size())
+        {
+            break;
+        }
+
+        name.assign(reinterpret_cast<const char*>(&bytes[at + 4]), length);
+        std::string key;
+        PathParts(name.c_str(), &key);
+        const u32 start = Le32(&bytes[at + 4 + length]);
+        const u32 size = Le32(&bytes[at + 8 + length]);
+        if (key == TitleKey)
+        {
+            std::vector<u8> beach(size <= (64u << 20) && start <= data.size && size <= data.size - start ? size : 0);
+            if (!beach.empty() && Native::Disc::Read(data.offset + start, beach.data(), size) == size)
+            {
+                made = BeyondTitle::Patch(beach, read(path));
+            }
+
+            break;
+        }
+
+        at += 4 + length + 8;
+    }
+
+    if (made.empty())
+    {
+        Native::Log("title: BEYOND left out: this disc's beach isn't the one expected");
+        return;
+    }
+
+    const std::filesystem::path folder = std::filesystem::path(Native::SettingsFolder()) / "beyond";
+    const std::filesystem::path file = folder / "beach.rm2";
+    std::error_code error;
+    if (std::filesystem::file_size(file, error) != made.size() || error || read(file) != made)
+    {
+        std::filesystem::create_directories(folder, error);
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(made.data()), static_cast<std::streamsize>(made.size()));
+        out.close();
+        if (!out)
+        {
+            Native::Log("title: BEYOND left out: its file couldn't be written");
+            std::filesystem::remove(file, error);
+            return;
+        }
+    }
+
+    files->push_back({TitleKey, name, file, "BEYOND"});
+    Native::Log("title: BEYOND under the logo");
+}
+
 // The archive's files' mods placed after its data in its copy, and its table made again with them (once the mods are known)
 void PlaceArchiveMods()
 {
@@ -237,6 +334,7 @@ void PlaceArchiveMods()
 
     g_ArchivePlaced = true;
     std::vector<Native::Mods::ArchiveFile> files = Native::Mods::ArchiveFiles();
+    AddBeyondTitle(&files);
     if (files.empty())
     {
         return;

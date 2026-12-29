@@ -135,8 +135,11 @@ final class GameSettings {
     private static final int[] LIMITS = {0, 30, 40, 45};
 
     /** As variáveis do motor (GameActivity as põe antes de o jogo começar). */
-    String environment() {
+    String environment(Context context) {
         StringBuilder env = new StringBuilder();
+        if (get("app.beyond", 1) != 0) {
+            env.append("TWIN_BEYOND_TITLE=").append(new File(context.getExternalFilesDir(null), "beyond.bin")).append(';');
+        }
         int limit = LIMITS[Math.min(get("app.limit", 0), LIMITS.length - 1)];
         if (limit != 0) {
             env.append("TWIN_FRAME_LIMIT=").append(limit).append(';');

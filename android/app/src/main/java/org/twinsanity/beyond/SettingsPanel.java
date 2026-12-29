@@ -157,6 +157,7 @@ final class SettingsPanel extends LinearLayout {
             note("Alguns ajustes desta aba só valem na próxima vez que o jogo abrir.");
         }
         String[] languages = {"Do sistema", "Inglês", "Francês", "Alemão", "Italiano", "Espanhol"};
+        option("BEYOND no título", "O nome novo flutuando junto do logo. Vale na próxima vez que abrir.", "app.beyond", 1, TOGGLE);
         option("Idioma dos textos", null, "language", 0, languages);
         option("Idioma das vozes", null, "speech_language", 0, new String[] {"Como os textos", "Inglês", "Francês", "Alemão", "Italiano",
                 "Espanhol"});

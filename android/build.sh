@@ -26,6 +26,7 @@ for lib in "$OUT/libmain.so" "$D/sdl3-android/lib/libSDL3.so" "$D/ffmpeg-android
   "$STRIP" --strip-unneeded -o "$APK/jniLibs/arm64-v8a/$(basename "$lib")" "$lib"
 done
 cp "$ROOT"/native/third_party/fonts/*.ttf "$ROOT"/native/third_party/fonts/*.txt "$APK/assets/fonts/"
+cp "$ROOT/android/titulo/beyond.bin" "$APK/assets/"
 [ -n "${JAVA_HOME:-}" ] || for j in "$HOME"/tools/jdk-*; do [ -x "$j/bin/javac" ] && export JAVA_HOME="$j"; done
 ANDROID_HOME=$SDK "$ROOT/android/gradlew" -p "$ROOT/android" assembleDebug -q
 ls -lh "$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"

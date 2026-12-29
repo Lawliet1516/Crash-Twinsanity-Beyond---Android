@@ -45,6 +45,7 @@ public class GameActivity extends SDLActivity {
             for (String name : getAssets().list("fonts")) {
                 copy("fonts/" + name, new File(fonts, name));
             }
+            copy("beyond.bin", new File(files, "beyond.bin"));
             Os.setenv("HOME", files.getAbsolutePath(), true);
             Os.setenv("XDG_CONFIG_HOME", files.getAbsolutePath(), true);
             Os.setenv("TWIN_UI_FONTS", fonts.getAbsolutePath(), true);
