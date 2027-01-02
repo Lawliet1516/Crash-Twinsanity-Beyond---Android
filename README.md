@@ -11,6 +11,12 @@
 ![Vulkan](https://img.shields.io/badge/Vulkan-gráficos-A32036?style=for-the-badge&logo=vulkan&logoColor=white)
 ![Status](https://img.shields.io/badge/status-em%20desenvolvimento-7A2BD6?style=for-the-badge)
 
+
+<p align="center">
+  <a href="https://discord.gg/8Ctd7RhV4"><img src="https://img.shields.io/badge/Discord-Comunidade-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://youtube.com/@realsregulus?si=rCC0uLo4D7mVIBLO"><img src="https://img.shields.io/badge/YouTube-%40realsregulus-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="YouTube"></a>
+</p>
+
 [Recursos](#-recursos) · [Como jogar](#-como-jogar) · [Desempenho](#-desempenho) · [Próximos passos](#-próximos-passos) · [Compilar](#-compilar) · [Créditos](#-créditos)
 
 <img src="docs/android/titulo.jpg" alt="A tela de título com o logo Crash Twinsanity Beyond sobre o mar" width="880">
